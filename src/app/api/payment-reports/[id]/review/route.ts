@@ -49,9 +49,15 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         return NextResponse.json({ ok: true, status: "rejected" }, { headers: noStore });
       }
 
+      const paymentAmount = Number(report.amount);
+      const savedRate = Number(report.bcv_rate || 0);
+      const priceUsd = Number(report.price_amount);
+      const paymentMatchesUsd = String(report.currency || "VES").toUpperCase() === "USD" && Math.abs(paymentAmount - priceUsd) <= 0.05;
+      const expectedBolivars = savedRate > 0 ? priceUsd * savedRate : 0;
+      const paymentMatchesBs = String(report.currency || "VES").toUpperCase() !== "USD" && expectedBolivars > 0 &&
+        Math.abs(paymentAmount - expectedBolivars) <= Math.max(15, expectedBolivars * 0.08);
       if (Number(report.plan_active) !== 1 || String(report.product_status) !== "active" ||
-          Number(report.bank_active) !== 1 ||
-          Math.abs(Number(report.price_amount) - Number(report.amount)) > 0.005) {
+          Number(report.bank_active) !== 1 || (!paymentMatchesUsd && !paymentMatchesBs)) {
         await tx.rollback();
         return NextResponse.json({
           error: "No se puede aprobar: el producto, plan o cuenta receptora ya no está activo, o el monto no coincide con el precio vigente. Verifica el pago y la configuración comercial."

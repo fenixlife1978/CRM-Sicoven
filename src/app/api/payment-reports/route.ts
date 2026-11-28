@@ -108,10 +108,10 @@ export async function POST(request: NextRequest) {
     const id = randomUUID();
     await db.execute({
       sql: `INSERT INTO payment_reports (id,product_id,plan_id,customer_type,first_name,last_name,legal_name,
-        identity_document,tax_id,email,phone,amount,reference_last_six,reference_full,payment_date,source_bank,destination_bank_id,license_id)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        identity_document,tax_id,email,phone,amount,reference_last_six,reference_full,payment_date,source_bank,destination_bank_id,license_id,bcv_rate)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       args: [id,productId,planId,customerType,firstName || null,lastName || null,legalName || null,
-        identityDocument,taxId || null,email || null,phone,amount,referenceLastSix,referenceFull,paymentDate,sourceBank,destinationBankId,renewalLicenseId || null]
+        identityDocument,taxId || null,email || null,phone,amount,referenceLastSix,referenceFull,paymentDate,sourceBank,destinationBankId,renewalLicenseId || null,bcvRate]
     });
     await notifyAdminsPush({
       title: "CRM-SICOVEN · Nuevo reporte de pago",

@@ -275,6 +275,7 @@ export async function ensureSchema() {
   const reportColumns = await db.execute("PRAGMA table_info(payment_reports)");
   const existingReportColumns = new Set(reportColumns.rows.map((column) => String(column.name)));
   if (!existingReportColumns.has("certificate_json")) await db.execute("ALTER TABLE payment_reports ADD COLUMN certificate_json TEXT");
+  if (!existingReportColumns.has("bcv_rate")) await db.execute("ALTER TABLE payment_reports ADD COLUMN bcv_rate REAL NOT NULL DEFAULT 0");
 
   // Seed default product and commercial plans if database has no active products
   const prodCount = await db.execute("SELECT COUNT(*) AS count FROM products");

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { calculateLicenseRenewal, LICENSE_RENEWAL_GRACE_MS } from "../src/lib/license-renewal.ts";
+import { calculateLicenseRenewal, LICENSE_RENEWAL_GRACE_MS } from "../src/lib/license-renewal";
 const expiry = "2026-12-10T23:59:59.999Z";
 test("monthly renewal during grace preserves the previous cycle", () => { const r=calculateLicenseRenewal({cycle:"monthly",expiresAt:expiry,approvedAt:"2026-12-12T23:59:59.999Z"}); assert.equal(r.late,false); assert.equal(r.periodStart,expiry); assert.equal(r.newExpiresAt,"2027-01-10T23:59:59.999Z"); });
 test("late payment starts a new monthly cycle", () => { const r=calculateLicenseRenewal({cycle:"monthly",expiresAt:expiry,approvedAt:"2026-12-13T00:00:00.000Z"}); assert.equal(r.late,true); assert.equal(r.periodStart,"2026-12-13T00:00:00.000Z"); assert.equal(r.newExpiresAt,"2027-01-13T00:00:00.000Z"); });

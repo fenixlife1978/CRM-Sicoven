@@ -1,4 +1,4 @@
-export type LicenseBillingCycle = "monthly" | "semiannual" | "yearly";
+export type LicenseBillingCycle = "once" | "monthly" | "semiannual" | "yearly";
 export type RenewalDecision = {
   cycle: LicenseBillingCycle; previousExpiresAt: string; approvedAt: string; graceUntil: string;
   periodStart: string; newExpiresAt: string; late: boolean;
@@ -13,6 +13,7 @@ export function calculateLicenseRenewal(input: { cycle: LicenseBillingCycle; exp
   const expiry = input.expiresAt instanceof Date ? new Date(input.expiresAt) : new Date(input.expiresAt);
   const approved = input.approvedAt instanceof Date ? new Date(input.approvedAt) : new Date(input.approvedAt);
   if (!Number.isFinite(expiry.getTime()) || !Number.isFinite(approved.getTime())) throw new Error("Fechas de renovación inválidas.");
+  if (input.cycle === "once") throw new Error("Las licencias de pago único no pueden renovarse por ciclo.");
   const graceUntil = new Date(expiry.getTime() + (input.graceMs ?? LICENSE_RENEWAL_GRACE_MS));
   const late = approved.getTime() > graceUntil.getTime();
   const periodStart = late ? approved : expiry;

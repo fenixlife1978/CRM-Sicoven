@@ -86,10 +86,9 @@ export async function POST(request: NextRequest) {
     const planPriceUsd = Number(plan.rows[0].price_amount);
     const bcvRate = Number(d.bcvRate) || 0;
     const expectedBs = bcvRate > 0 ? planPriceUsd * bcvRate : 0;
-    const isUsdMatch = Math.abs(planPriceUsd - amount) <= 0.05;
     const isBsMatch = expectedBs > 0 && Math.abs(expectedBs - amount) <= Math.max(15, expectedBs * 0.08);
 
-    if (!isUsdMatch && !isBsMatch) {
+    if (!isBsMatch) {
       return NextResponse.json({ error: "El monto reportado no coincide con el precio vigente del plan." }, { status: 400, headers: noStore });
     }
     // Prevent re-use of the same complete bank reference, regardless of customer, date or amount.

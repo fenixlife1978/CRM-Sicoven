@@ -156,6 +156,7 @@ export default function BuySoftwarePage() {
   const [productId, setProductId] = useState("");
   const [planId, setPlanId] = useState("");
   const [lockedProductId, setLockedProductId] = useState("");
+  const [renewalLicenseId, setRenewalLicenseId] = useState("");
   const [fullName, setFullName] = useState("");
   const [identityDocument, setIdentityDocument] = useState("");
   const [phone, setPhone] = useState("");
@@ -234,6 +235,7 @@ export default function BuySoftwarePage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const requestedId = params.get("productId") || params.get("producto") || "";
+    setRenewalLicenseId((params.get("renewalLicenseId") || params.get("renovar") || "").trim());
     if (!requestedId.trim()) {
       setError("Selecciona un producto desde el catálogo mediante el botón «Ver planes». No se puede abrir una compra sin un producto asociado.");
       setLoading(false);
@@ -401,7 +403,8 @@ export default function BuySoftwarePage() {
         referenceLastSix: cleanReference.slice(-6),
         paymentDate,
         sourceBank,
-        destinationBankId: selectedBank?.id || banks[0]?.id
+        destinationBankId: selectedBank?.id || banks[0]?.id,
+        ...(renewalLicenseId.trim() ? { renewalLicenseId: renewalLicenseId.trim() } : {})
       };
 
       const r = await fetch("/api/payment-reports", {
@@ -857,8 +860,13 @@ export default function BuySoftwarePage() {
               </div>
             ) : (
               <form onSubmit={submit} className="mt-4 space-y-4">
-                {/* 1. Datos del cliente (nuevo cliente) */}
+                {/* 1. Datos del cliente / renovación */}
                 <div className="space-y-2.5">
+                  <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 space-y-1">
+                    <label className="block text-xs font-semibold text-blue-900">¿Renovando una licencia existente? (opcional)</label>
+                    <input type="text" value={renewalLicenseId} onChange={(e) => setRenewalLicenseId(e.target.value.trim())} placeholder="ID de licencia (si aplica)" maxLength={80} className="w-full px-3 py-2 rounded-lg border border-blue-200 bg-white text-xs text-slate-900" />
+                    <p className="text-[11px] text-blue-800">Si indicas una licencia, la renovación se vinculará solo tras validar el producto y la cédula/RIF del titular. Si la dejas vacía, se emitirá una licencia nueva.</p>
+                  </div>
                   <div className="flex items-center gap-2">
                     <span className="w-5 h-5 rounded-full bg-[#0066cc] text-white flex items-center justify-center font-black text-xs">
                       1

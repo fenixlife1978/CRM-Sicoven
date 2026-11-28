@@ -43,6 +43,7 @@ export async function POST(request: NextRequest) {
     const d = body as Record<string, unknown>;
     const productId = text(d.productId, 80);
     const planId = text(d.planId, 80);
+    const renewalLicenseId = text(d.renewalLicenseId, 80);
     const customerType = d.customerType === "company" ? "company" : d.customerType === "person" ? "person" : "";
     const firstName = text(d.firstName, 100);
     const lastName = text(d.lastName, 100);
@@ -70,10 +71,18 @@ export async function POST(request: NextRequest) {
     }
     const db = getDb();
     const [plan, bank] = await Promise.all([
-      db.execute({ sql: "SELECT cp.id,cp.product_id,cp.price_amount FROM commercial_plans cp JOIN products p ON p.id=cp.product_id AND p.status='active' WHERE cp.id=? AND cp.product_id=? AND cp.active=1 LIMIT 1", args: [planId, productId] }),
+      db.execute({ sql: "SELECT cp.id,cp.product_id,cp.price_amount,cp.duration_days FROM commercial_plans cp JOIN products p ON p.id=cp.product_id AND p.status='active' WHERE cp.id=? AND cp.product_id=? AND cp.active=1 LIMIT 1", args: [planId, productId] }),
       db.execute({ sql: "SELECT id FROM payment_bank_accounts WHERE id=? AND active=1 LIMIT 1", args: [destinationBankId] })
     ]);
     if (!plan.rows[0] || !bank.rows[0]) return NextResponse.json({ error: "El plan o la cuenta de destino ya no están disponibles." }, { status: 400, headers: noStore });
+    if (renewalLicenseId) {
+      const target = await db.execute({sql: "SELECT l.id,l.product_id,c.type AS customer_type,c.identity_document,c.tax_id FROM licenses l JOIN customers c ON c.id=l.customer_id WHERE l.id=? AND l.status<>'revoked' LIMIT 1",args:[renewalLicenseId]});
+      const license = target.rows[0];
+      const customerMatches = license && (customerType === "person"
+        ? license.customer_type === "person" && String(license.identity_document) === identityDocument
+        : license.customer_type === "company" && String(license.tax_id || license.identity_document) === (taxId || identityDocument));
+      if (!license || String(license.product_id) !== productId || !customerMatches) return NextResponse.json({error:"La licencia a renovar no coincide con el producto o la identidad del cliente."},{status:409,headers:noStore});
+    }
     const planPriceUsd = Number(plan.rows[0].price_amount);
     const bcvRate = Number(d.bcvRate) || 0;
     const expectedBs = bcvRate > 0 ? planPriceUsd * bcvRate : 0;
@@ -99,10 +108,10 @@ export async function POST(request: NextRequest) {
     const id = randomUUID();
     await db.execute({
       sql: `INSERT INTO payment_reports (id,product_id,plan_id,customer_type,first_name,last_name,legal_name,
-        identity_document,tax_id,email,phone,amount,reference_last_six,reference_full,payment_date,source_bank,destination_bank_id)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+        identity_document,tax_id,email,phone,amount,reference_last_six,reference_full,payment_date,source_bank,destination_bank_id,license_id)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       args: [id,productId,planId,customerType,firstName || null,lastName || null,legalName || null,
-        identityDocument,taxId || null,email || null,phone,amount,referenceLastSix,referenceFull,paymentDate,sourceBank,destinationBankId]
+        identityDocument,taxId || null,email || null,phone,amount,referenceLastSix,referenceFull,paymentDate,sourceBank,destinationBankId,renewalLicenseId || null]
     });
     await notifyAdminsPush({
       title: "CRM-SICOVEN · Nuevo reporte de pago",

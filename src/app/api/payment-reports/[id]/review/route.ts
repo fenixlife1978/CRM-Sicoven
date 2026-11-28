@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { bootstrapDatabase } from "@/lib/bootstrap";
 import { getDb } from "@/lib/db";
+import { calculateLicenseRenewal, type LicenseBillingCycle } from "@/lib/license-renewal";
 
 export const runtime = "nodejs";
 const noStore = { "Cache-Control": "no-store" };
@@ -57,6 +58,34 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         }, { status: 409, headers: noStore });
       }
 
+      if (report.license_id) {
+        const target = await tx.execute({sql: `SELECT l.*,c.type AS customer_type,c.identity_document,c.tax_id,c.display_name AS customer_name,
+          p.product_code,p.name AS product_name,p.edition AS product_edition,p.version AS product_version
+          FROM licenses l JOIN customers c ON c.id=l.customer_id JOIN products p ON p.id=l.product_id
+          WHERE l.id=? AND l.product_id=? AND l.status<>'revoked' LIMIT 1`,args:[String(report.license_id),String(report.product_id)]});
+        const existing = target.rows[0];
+        const customerMatches = existing && (String(report.customer_type)==="person"
+          ? existing.customer_type==="person" && String(existing.identity_document)===String(report.identity_document)
+          : existing.customer_type==="company" && String(existing.tax_id || existing.identity_document)===String(report.tax_id || report.identity_document));
+        if (!existing || !customerMatches || !existing.expires_at) {
+          await tx.rollback();
+          return NextResponse.json({error:"No se pudo validar la licencia y titular para la renovación."},{status:409,headers:noStore});
+        }
+        const days = Number(report.duration_days || 0);
+        const cycle: LicenseBillingCycle = days >= 360 ? "yearly" : days >= 150 ? "semiannual" : "monthly";
+        const renewal = calculateLicenseRenewal({cycle,expiresAt:String(existing.expires_at),approvedAt:new Date()});
+        const terms = {durationDays:days,supportTerms:"",updateTerms:"",extraActivationTerms:"",terms:"Renovación aprobada tras verificar el pago.",billingCycle:cycle,billingAmount:Number(report.amount),currency:String(report.currency||"USD"),offlineDays:Math.max(1,Math.min(30,Number(existing.offline_days||7)))};
+        await tx.execute({sql:"UPDATE licenses SET status='active',starts_at=?,expires_at=?,billing_cycle=?,billing_amount=?,currency=?,next_billing_at=?,license_type_name=?,license_terms_json=? WHERE id=?",
+          args:[renewal.periodStart,renewal.newExpiresAt,cycle,Number(report.amount),String(report.currency||"USD"),renewal.newExpiresAt,String(report.plan_name),JSON.stringify(terms),String(existing.id)]});
+        const certificate={certificateId:`SIC-REN-${String(existing.id).slice(0,8).toUpperCase()}-${id.slice(0,8).toUpperCase()}`,renewal:true,issuedAt:new Date().toISOString(),licenseId:String(existing.id),licenseTypeName:String(report.plan_name),periodStart:renewal.periodStart,expiresAt:renewal.newExpiresAt,graceUntil:renewal.graceUntil,latePayment:renewal.late,billingCycle:cycle,customerName:String(existing.customer_name),productName:String(existing.product_name),productCode:String(existing.product_code||"")};
+        await tx.execute({sql:"UPDATE payment_reports SET status='approved',review_note=?,reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP,customer_id=?,license_id=?,certificate_json=? WHERE id=? AND status='pending_review'",args:[note||null,session.sub,String(existing.customer_id),String(existing.id),JSON.stringify(certificate),id]});
+        await tx.execute({sql:"INSERT INTO license_billing_records (id,license_id,record_type,amount,currency,billing_cycle,period_start,period_end,due_at,paid_at,status,description,created_by) VALUES (?,?, 'renewal',?,?,?,?,?,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'paid',?,?)",
+          args:[randomUUID(),String(existing.id),Number(report.amount),String(report.currency||"USD"),cycle,renewal.periodStart,renewal.newExpiresAt,`Renovación ${cycle} · reporte ${id}`,session.sub]});
+        await tx.execute({sql:"INSERT INTO audit_log (id,user_id,action,entity_type,entity_id,metadata_json) VALUES (?,?,?,?,?,?)",args:[randomUUID(),session.sub,"license_renewed","license",String(existing.id),JSON.stringify({reportId:id,cycle,periodStart:renewal.periodStart,expiresAt:renewal.newExpiresAt,latePayment:renewal.late,graceUntil:renewal.graceUntil})]});
+        await tx.commit();
+        return NextResponse.json({ok:true,status:"approved",renewal:true,customerId:String(existing.customer_id),licenseId:String(existing.id),certificate},{headers:noStore});
+      }
+
       const type = String(report.customer_type);
       const identity = String(report.identity_document);
       const taxId = report.tax_id ? String(report.tax_id) : null;
@@ -90,11 +119,12 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         expiresAt = expiry.toISOString();
       }
       const maxActivations = Math.max(1, Math.min(100, Number(report.max_activations) || 1));
-      const terms = { durationDays, supportTerms: "", updateTerms: "", extraActivationTerms: "", terms: "Licencia emitida tras verificación manual del pago.", billingCycle: "once", billingAmount: Number(report.amount), currency: String(report.currency || "USD"), offlineDays: 7 };
+      const billingCycle: LicenseBillingCycle = durationDays !== null && durationDays >= 360 ? "yearly" : durationDays !== null && durationDays >= 150 ? "semiannual" : durationDays !== null && durationDays >= 20 ? "monthly" : "once";
+      const terms = { durationDays, supportTerms: "", updateTerms: "", extraActivationTerms: "", terms: "Licencia emitida tras verificación manual del pago.", billingCycle, billingAmount: Number(report.amount), currency: String(report.currency || "USD"), offlineDays: 7 };
       await tx.execute({
         sql: `INSERT INTO licenses (id,customer_id,product_id,license_key_hash,license_key_hint,status,starts_at,expires_at,max_activations,created_by,license_type_name,license_terms_json,offline_days,billing_cycle,billing_amount,currency)
-          VALUES (?,?,?,?,?,'pending',?,?,?,?,?,?,7,'once',?,?)`,
-        args: [licenseId,customerId,String(report.product_id),keyHash,`…${rawKey.slice(-4)}`,startsAt,expiresAt,maxActivations,session.sub,String(report.plan_name),JSON.stringify(terms),Number(report.amount),String(report.currency || "USD")]
+          VALUES (?,?,?,?,?,'pending',?,?,?,?,?,?,7,?,?,?)`,
+        args: [licenseId,customerId,String(report.product_id),keyHash,`…${rawKey.slice(-4)}`,startsAt,expiresAt,maxActivations,session.sub,String(report.plan_name),JSON.stringify(terms),billingCycle,Number(report.amount),String(report.currency || "USD")]
       });
 
       const certificate = {
@@ -119,7 +149,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
         sql: "UPDATE payment_reports SET status='approved',review_note=?,reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP,customer_id=?,license_id=?,certificate_json=? WHERE id=? AND status='pending_review'",
         args: [note || null,session.sub,customerId,licenseId,JSON.stringify(certificate),id]
       });
-      await tx.execute({ sql: "INSERT INTO license_billing_records (id,license_id,record_type,amount,currency,billing_cycle,period_start,period_end,due_at,paid_at,status,description,created_by) VALUES (?,?, 'initial',?,?, 'once',?,?,?,CURRENT_TIMESTAMP,'paid',?,?)", args: [randomUUID(),licenseId,Number(report.amount),String(report.currency || "USD"),startsAt,expiresAt,startsAt,`Pago Móvil aprobado · reporte ${id}`,session.sub] });
+      await tx.execute({ sql: "INSERT INTO license_billing_records (id,license_id,record_type,amount,currency,billing_cycle,period_start,period_end,due_at,paid_at,status,description,created_by) VALUES (?,?, 'initial',?,?, ?,?,?,?,CURRENT_TIMESTAMP,'paid',?,?)", args: [randomUUID(),licenseId,Number(report.amount),String(report.currency || "USD"),billingCycle,startsAt,expiresAt,startsAt,`Pago Móvil aprobado · reporte ${id}`,session.sub] });
       await tx.execute({ sql: "INSERT INTO audit_log (id,user_id,action,entity_type,entity_id,metadata_json) VALUES (?,?,?,?,?,?)", args: [randomUUID(),session.sub,"payment_approved_license_issued","payment_report",id,JSON.stringify({ customerId,licenseId,productId:report.product_id,planId:report.plan_id,amount:report.amount })] });
       await tx.commit();
       return NextResponse.json({

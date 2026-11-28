@@ -45,10 +45,10 @@ export async function POST(request: NextRequest) {
     if (!name || !validLimits(durationDays, maxActivations, offlineDays)) {
       return NextResponse.json({ error: "Nombre, duración vitalicia o de 1–36500 días, días offline de 1–30 y cantidad de equipos de 1–100 no válidos." }, { status: 400 });
     }
-    const billingCycle = ["once","monthly","yearly"].includes(String(data.billingCycle)) ? String(data.billingCycle) : "once";
+    const billingCycle = ["once","monthly","semiannual","yearly"].includes(String(data.billingCycle)) ? String(data.billingCycle) : "once";
     const priceAmount = Number(data.priceAmount ?? 0);
     const expansionPrice = Number(data.expansionPrice ?? 0);
-    const expansionBillingCycle = ["once","monthly","yearly"].includes(String(data.expansionBillingCycle)) ? String(data.expansionBillingCycle) : "once";
+    const expansionBillingCycle = ["once","monthly","semiannual","yearly"].includes(String(data.expansionBillingCycle)) ? String(data.expansionBillingCycle) : "once";
     const currency = typeof data.currency === "string" && /^[A-Z]{3}$/.test(data.currency) ? data.currency : "USD";
     if (!Number.isFinite(priceAmount) || priceAmount < 0 || !Number.isFinite(expansionPrice) || expansionPrice < 0) return NextResponse.json({ error: "Los precios deben ser importes no negativos." }, { status: 400 });
     const id = randomUUID();
@@ -85,10 +85,10 @@ export async function PATCH(request: NextRequest) {
     const durationDays = data.durationDays === null || data.durationDays === "" ? null : Number(data.durationDays);
     const maxActivations = Number(data.maxActivations);
     const offlineDays = Number(data.offlineDays ?? 7);
-    const billingCycle = ["once","monthly","yearly"].includes(String(data.billingCycle)) ? String(data.billingCycle) : "once";
+    const billingCycle = ["once","monthly","semiannual","yearly"].includes(String(data.billingCycle)) ? String(data.billingCycle) : "once";
     const priceAmount = Number(data.priceAmount ?? 0);
     const expansionPrice = Number(data.expansionPrice ?? 0);
-    const expansionBillingCycle = ["once","monthly","yearly"].includes(String(data.expansionBillingCycle)) ? String(data.expansionBillingCycle) : "once";
+    const expansionBillingCycle = ["once","monthly","semiannual","yearly"].includes(String(data.expansionBillingCycle)) ? String(data.expansionBillingCycle) : "once";
     const currency = typeof data.currency === "string" && /^[A-Z]{3}$/.test(data.currency) ? data.currency : "USD";
     if (!id || !name || !validLimits(durationDays, maxActivations, offlineDays) || typeof data.active !== "boolean" ||
         !Number.isFinite(priceAmount) || priceAmount < 0 || !Number.isFinite(expansionPrice) || expansionPrice < 0) {

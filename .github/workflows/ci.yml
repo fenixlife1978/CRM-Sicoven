@@ -27,5 +27,7 @@ jobs:
         run: npm run lint
       - name: TypeScript
         run: npx tsc --noEmit
+      - name: License renewal calendar tests
+        run: npm run test:licensing-renewal
       - name: Production build
         run: npm run build

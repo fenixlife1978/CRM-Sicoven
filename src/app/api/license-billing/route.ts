@@ -46,12 +46,13 @@ export async function POST(request: NextRequest) {
     const cycle = typeof data.billingCycle === "string" ? data.billingCycle : "";
     const currency = typeof data.currency === "string" && /^[A-Z]{3}$/.test(data.currency) ? data.currency : "USD";
     const description = typeof data.description === "string" ? data.description.trim().slice(0,500) : "Cargo manual";
-    if (!licenseId || !Number.isFinite(amount) || amount < 0 || !["once","monthly","yearly"].includes(cycle)) return NextResponse.json({ error: "Licencia, importe y periodicidad son obligatorios." }, { status: 400 });
+    if (!licenseId || !Number.isFinite(amount) || amount < 0 || !["once","monthly","semiannual","yearly"].includes(cycle)) return NextResponse.json({ error: "Licencia, importe y periodicidad son obligatorios." }, { status: 400 });
     const license = await db.execute({ sql: "SELECT id FROM licenses WHERE id=? LIMIT 1", args: [licenseId] });
     if (!license.rows[0]) return NextResponse.json({ error: "Licencia no encontrada." }, { status: 404 });
     const now = new Date();
     const end = new Date(now);
     if (cycle === "monthly") end.setMonth(end.getMonth()+1);
+    if (cycle === "semiannual") end.setMonth(end.getMonth()+6);
     if (cycle === "yearly") end.setFullYear(end.getFullYear()+1);
     const id = randomUUID();
     await db.execute({

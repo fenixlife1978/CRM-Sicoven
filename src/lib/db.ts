@@ -214,6 +214,27 @@ export async function ensureSchema() {
   if (!existingBillingColumns.has("currency")) await db.execute("ALTER TABLE licenses ADD COLUMN currency TEXT NOT NULL DEFAULT 'USD'");
   if (!existingBillingColumns.has("next_billing_at")) await db.execute("ALTER TABLE licenses ADD COLUMN next_billing_at TEXT");
 
+  // Extend billing cycle enum additively; rebuild only when the legacy CHECK omits semiannual.
+  const billingSql = await db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='license_billing_records' LIMIT 1");
+  if (!String(billingSql.rows[0]?.sql || "").includes("semiannual")) {
+    await db.execute(`CREATE TABLE license_billing_records_new (
+      id TEXT PRIMARY KEY, license_id TEXT NOT NULL REFERENCES licenses(id),
+      record_type TEXT NOT NULL CHECK(record_type IN ('initial','renewal','capacity_expansion','adjustment')),
+      amount REAL NOT NULL, currency TEXT NOT NULL DEFAULT 'USD',
+      billing_cycle TEXT NOT NULL CHECK(billing_cycle IN ('once','monthly','semiannual','yearly')),
+      period_start TEXT, period_end TEXT, due_at TEXT, paid_at TEXT,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','paid','void','overdue')),
+      description TEXT, created_by TEXT REFERENCES crm_users(id),
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    )`);
+    await db.execute(`INSERT INTO license_billing_records_new
+      (id,license_id,record_type,amount,currency,billing_cycle,period_start,period_end,due_at,paid_at,status,description,created_by,created_at)
+      SELECT id,license_id,record_type,amount,currency,billing_cycle,period_start,period_end,due_at,paid_at,status,description,created_by,created_at
+      FROM license_billing_records`);
+    await db.execute("DROP TABLE license_billing_records");
+    await db.execute("ALTER TABLE license_billing_records_new RENAME TO license_billing_records");
+  }
+
   await db.execute(`CREATE TABLE IF NOT EXISTS license_capacity_changes (
     id TEXT PRIMARY KEY, license_id TEXT NOT NULL REFERENCES licenses(id),
     capacity_kind TEXT NOT NULL CHECK(capacity_kind IN ('devices','pos_terminals','users','branches')),
@@ -229,7 +250,7 @@ export async function ensureSchema() {
     id TEXT PRIMARY KEY, license_id TEXT NOT NULL REFERENCES licenses(id),
     record_type TEXT NOT NULL CHECK(record_type IN ('initial','renewal','capacity_expansion','adjustment')),
     amount REAL NOT NULL, currency TEXT NOT NULL DEFAULT 'USD',
-    billing_cycle TEXT NOT NULL CHECK(billing_cycle IN ('once','monthly','yearly')),
+    billing_cycle TEXT NOT NULL CHECK(billing_cycle IN ('once','monthly','semiannual','yearly')),
     period_start TEXT, period_end TEXT, due_at TEXT, paid_at TEXT,
     status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','paid','void','overdue')),
     description TEXT, created_by TEXT REFERENCES crm_users(id),
@@ -254,6 +275,7 @@ export async function ensureSchema() {
   const reportColumns = await db.execute("PRAGMA table_info(payment_reports)");
   const existingReportColumns = new Set(reportColumns.rows.map((column) => String(column.name)));
   if (!existingReportColumns.has("certificate_json")) await db.execute("ALTER TABLE payment_reports ADD COLUMN certificate_json TEXT");
+  if (!existingReportColumns.has("bcv_rate")) await db.execute("ALTER TABLE payment_reports ADD COLUMN bcv_rate REAL NOT NULL DEFAULT 0");
 
   // Seed default product and commercial plans if database has no active products
   const prodCount = await db.execute("SELECT COUNT(*) AS count FROM products");

@@ -16,7 +16,8 @@ function createSiferOfflineToken(input: { licenseId: string; productCode: string
   const issuedAt = new Date();
   const offlineLimit = new Date(issuedAt.getTime() + input.offlineDays * 86400000);
   const licenseExpiry = input.expiresAt ? new Date(input.expiresAt) : null;
-  const offlineUntil = licenseExpiry && licenseExpiry.getTime() < offlineLimit.getTime() ? licenseExpiry : offlineLimit;
+  const graceUntil = licenseExpiry ? new Date(licenseExpiry.getTime() + 48 * 60 * 60 * 1000) : null;
+  const offlineUntil = graceUntil && graceUntil.getTime() < offlineLimit.getTime() ? graceUntil : offlineLimit;
   const payload = {
     v: 1,
     licenseId: input.licenseId,
@@ -24,6 +25,7 @@ function createSiferOfflineToken(input: { licenseId: string; productCode: string
     installationId: input.installationId,
     issuedAt: issuedAt.toISOString(),
     offlineUntil: offlineUntil.toISOString(),
+    graceUntil: graceUntil ? graceUntil.toISOString() : null,
     expiresAt: licenseExpiry ? licenseExpiry.toISOString() : null
   };
   const encodedPayload = Buffer.from(JSON.stringify(payload));
@@ -127,17 +129,24 @@ export async function POST(request: NextRequest) {
         await tx.rollback();
         return NextResponse.json({ error: "La licencia todavía no está vigente." }, { status: 403, headers: NO_STORE });
       }
-      if (license.expires_at && Date.parse(String(license.expires_at)) <= now) {
-        await tx.execute({ sql: "UPDATE licenses SET status='expired' WHERE id=?", args: [String(license.id)] });
-        await tx.commit();
-        return NextResponse.json({ error: "La licencia está vencida." }, { status: 403, headers: NO_STORE });
-      }
+      const licenseExpiry = license.expires_at ? Date.parse(String(license.expires_at)) : Infinity;
+      const graceUntil = license.expires_at ? licenseExpiry + 48 * 60 * 60 * 1000 : Infinity;
+      const expiredInGrace = now >= licenseExpiry && now <= graceUntil;
 
       const existing = await tx.execute({
         sql: "SELECT id,status FROM activations WHERE license_id=? AND installation_id=? LIMIT 1",
         args: [String(license.id), installationId]
       });
       const activation = existing.rows[0];
+      if (expiredInGrace && !activation) {
+        await tx.rollback();
+        return NextResponse.json({ error: "La licencia venció y solo permite revalidar equipos previamente activados durante el período de gracia." }, { status: 403, headers: NO_STORE });
+      }
+      if (license.expires_at && now > graceUntil) {
+        await tx.execute({ sql: "UPDATE licenses SET status='expired' WHERE id=?", args: [String(license.id)] });
+        await tx.commit();
+        return NextResponse.json({ error: "La licencia venció y terminó su período de gracia." }, { status: 403, headers: NO_STORE });
+      }
       if (activation && String(activation.status) === "revoked") {
         await tx.rollback();
         return NextResponse.json({ error: "La activación de este equipo fue revocada." }, { status: 403, headers: NO_STORE });

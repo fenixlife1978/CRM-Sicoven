@@ -89,7 +89,7 @@ export async function POST(request: NextRequest) {
     const isUsdMatch = Math.abs(planPriceUsd - amount) <= 0.05;
     const isBsMatch = expectedBs > 0 && Math.abs(expectedBs - amount) <= Math.max(15, expectedBs * 0.08);
 
-    if (!isUsdMatch && !isBsMatch && expectedBs <= 0 && Math.abs(planPriceUsd - amount) > 0.005) {
+    if (!isUsdMatch && !isBsMatch) {
       return NextResponse.json({ error: "El monto reportado no coincide con el precio vigente del plan." }, { status: 400, headers: noStore });
     }
     // Prevent re-use of the same complete bank reference, regardless of customer, date or amount.

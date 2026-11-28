@@ -76,6 +76,10 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           return NextResponse.json({error:"No se pudo validar la licencia y titular para la renovación."},{status:409,headers:noStore});
         }
         const days = Number(report.duration_days || 0);
+        if (!Number.isFinite(days) || days < 20) {
+          await tx.rollback();
+          return NextResponse.json({error:"Solo pueden renovarse licencias con planes recurrentes. Las licencias de pago único/vitalicias no requieren renovación."},{status:409,headers:noStore});
+        }
         const cycle: LicenseBillingCycle = days >= 360 ? "yearly" : days >= 150 ? "semiannual" : "monthly";
         const renewal = calculateLicenseRenewal({cycle,expiresAt:String(existing.expires_at),approvedAt:new Date()});
         const terms = {durationDays:days,supportTerms:"",updateTerms:"",extraActivationTerms:"",terms:"Renovación aprobada tras verificar el pago.",billingCycle:cycle,billingAmount:priceUsd,currency:String(report.currency||"USD"),offlineDays:Math.max(1,Math.min(30,Number(existing.offline_days||7)))};
@@ -128,7 +132,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       await tx.execute({
         sql: `INSERT INTO licenses (id,customer_id,product_id,license_key_hash,license_key_hint,status,starts_at,expires_at,max_activations,created_by,license_type_name,license_terms_json,offline_days,billing_cycle,billing_amount,currency)
           VALUES (?,?,?,?,?,'pending',?,?,?,?,?,?,7,?,?,?)`,
-        args: [licenseId,customerId,String(report.product_id),keyHash,`…${rawKey.slice(-4)}`,startsAt,expiresAt,maxActivations,session.sub,String(report.plan_name),JSON.stringify(terms),billingCycle,Number(report.amount),String(report.currency || "USD")]
+        args: [licenseId,customerId,String(report.product_id),keyHash,`…${rawKey.slice(-4)}`,startsAt,expiresAt,maxActivations,session.sub,String(report.plan_name),JSON.stringify(terms),billingCycle,Number(report.price_amount),String(report.currency || "USD")]
       });
 
       const certificate = {

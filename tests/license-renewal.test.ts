@@ -7,3 +7,5 @@ test("late payment starts a new monthly cycle", () => { const r=calculateLicense
 test("calculates semiannual and annual cycles", () => { assert.equal(calculateLicenseRenewal({cycle:"semiannual",expiresAt:expiry,approvedAt:expiry}).newExpiresAt,"2027-06-10T23:59:59.999Z"); assert.equal(calculateLicenseRenewal({cycle:"yearly",expiresAt:expiry,approvedAt:expiry}).newExpiresAt,"2027-12-10T23:59:59.999Z"); });
 test("clamps month-end", () => { assert.equal(calculateLicenseRenewal({cycle:"monthly",expiresAt:"2026-01-31T12:00:00.000Z",approvedAt:"2026-01-31T12:00:00.000Z"}).newExpiresAt,"2026-02-28T12:00:00.000Z"); });
 test("grace is exactly 48 hours", () => { assert.equal(LICENSE_RENEWAL_GRACE_MS,48*60*60*1000); });
+
+test("one-time license cycles cannot be renewed", () => { assert.throws(() => calculateLicenseRenewal({cycle:"once",expiresAt:expiry,approvedAt:expiry}), /pago único/); });

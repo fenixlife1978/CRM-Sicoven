@@ -55,7 +55,7 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       const expectedBolivars = savedRate > 0 ? priceUsd * savedRate : 0;
       const paymentMatchesBs = expectedBolivars > 0 && Math.abs(paymentAmount - expectedBolivars) <= Math.max(15, expectedBolivars * 0.08);
       if (Number(report.plan_active) !== 1 || String(report.product_status) !== "active" ||
-          Number(report.bank_active) !== 1 || !paymentMatchesBs) {
+          Number(report.bank_active) !== 1 || (savedRate > 0 && !paymentMatchesBs)) {
         await tx.rollback();
         return NextResponse.json({
           error: "No se puede aprobar: el producto, plan o cuenta receptora ya no está activo, o el monto no coincide con el precio vigente. Verifica el pago y la configuración comercial."

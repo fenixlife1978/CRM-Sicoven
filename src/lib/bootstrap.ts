@@ -45,7 +45,6 @@ async function runBootstrap() {
   const password = process.env.CRM_ADMIN_PASSWORD;
   if (!email || !password) return;
   if (password.length < 12) throw new Error("CRM_ADMIN_PASSWORD debe tener al menos 12 caracteres.");
-  const db = getDb();
   const existing = await db.execute({ sql: "SELECT id FROM crm_users WHERE email = ? LIMIT 1", args: [email] });
   if (existing.rows.length) return;
   const passwordHash = await bcrypt.hash(password, 12);

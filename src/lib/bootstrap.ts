@@ -11,6 +11,36 @@ export async function bootstrapDatabase() {
 
 async function runBootstrap() {
   await ensureSchema();
+  const db = getDb();
+
+  // Canonical Planilla Art.177 product identity and lifetime single-device offer.
+  // Idempotent: locate existing product by code, stable id, or normalized name.
+  const planillaCode = "PLANILLA_ART177";
+  const planillaLookup = await db.execute({
+    sql: "SELECT id FROM products WHERE product_code=? OR id=? OR LOWER(TRIM(name))=LOWER(?) ORDER BY CASE WHEN product_code=? THEN 0 WHEN id=? THEN 1 ELSE 2 END,created_at,id LIMIT 1",
+    args: [planillaCode, "prod-planilla-art177", "Planilla Art.177", planillaCode, "prod-planilla-art177"]
+  });
+  let planillaProductId = planillaLookup.rows[0]?.id ? String(planillaLookup.rows[0].id) : "";
+  if (!planillaProductId) {
+    planillaProductId = "prod-planilla-art177";
+    await db.execute({
+      sql: "INSERT INTO products (id,name,product_code,edition,version,description,slogan,status) VALUES (?,?,?,?,?,?,?,'active')",
+      args: [planillaProductId, "Planilla Art.177", planillaCode, "Vitalicia · 1 equipo", "1.0.2", "Control local de entradas y salidas de inventario conforme al Artículo 177 del Reglamento de la Ley de ISLR.", "Control de inventario y planilla oficial en tu equipo."]
+    });
+  } else {
+    await db.execute({
+      sql: "UPDATE products SET name=?,product_code=?,edition=?,status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?",
+      args: ["Planilla Art.177", planillaCode, "Vitalicia · 1 equipo", planillaProductId]
+    });
+  }
+  const planillaPlanCount = await db.execute({sql:"SELECT COUNT(*) AS count FROM commercial_plans WHERE product_id=?",args:[planillaProductId]});
+  if (Number(planillaPlanCount.rows[0]?.count || 0) === 0) {
+    await db.execute({
+      sql: "INSERT INTO commercial_plans (id,product_id,name,description,price_amount,currency,duration_days,max_activations,active) VALUES (?,?,?,?,?,'USD',NULL,1,1)",
+      args: ["plan-planilla-art177-vitalicio", planillaProductId, "Vitalicio · 1 equipo", "Licencia vitalicia para un solo equipo. Sin vencimiento.", 40]
+    });
+  }
+
   const email = process.env.CRM_ADMIN_EMAIL?.trim().toLowerCase();
   const password = process.env.CRM_ADMIN_PASSWORD;
   if (!email || !password) return;

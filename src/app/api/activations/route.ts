@@ -10,7 +10,7 @@ const NO_STORE = { "Cache-Control": "no-store" };
 const ACTIVATION_WINDOW_SECONDS = 15 * 60;
 const ACTIVATION_MAX_FAILURES = 10;
 
-function createSiferOfflineToken(input: { licenseId: string; productCode: string; installationId: string; offlineDays: number; expiresAt: string | null }) {
+function createOfflineLicenseToken(input: { licenseId: string; productCode: string; installationId: string; offlineDays: number; expiresAt: string | null }) {
   const privatePem = process.env.SIFER360_LICENSE_SIGNING_PRIVATE_KEY;
   if (!privatePem) throw new Error("Falta configurar SIFER360_LICENSE_SIGNING_PRIVATE_KEY en producción.");
   const issuedAt = new Date();
@@ -164,15 +164,13 @@ export async function POST(request: NextRequest) {
       }
       await tx.execute({ sql: "UPDATE licenses SET status='active' WHERE id=? AND status='pending'", args: [String(license.id)] });
       const offlineDays = Math.max(1, Math.min(30, Number(license.offline_days ?? 7)));
-      const offlineToken = productCode === "SIFER360_LICORERIA"
-        ? createSiferOfflineToken({
+      const offlineToken = createOfflineLicenseToken({
             licenseId: String(license.id),
             productCode: String(license.product_code),
             installationId,
             offlineDays,
             expiresAt: license.expires_at == null ? null : String(license.expires_at)
-          })
-        : null;
+          });
       await tx.execute({
         sql: "INSERT INTO audit_log (id,action,entity_type,entity_id,metadata_json) VALUES (?,?,?,?,?)",
         args: [randomUUID(),activation ? "license_revalidated" : "license_activated","license",String(license.id),JSON.stringify({activationId,installationId,deviceLabel})]

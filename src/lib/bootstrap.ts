@@ -8,7 +8,6 @@ export async function bootstrapDatabase() {
   if (!bootstrapPromise) bootstrapPromise = runBootstrap().catch((error) => { bootstrapPromise = undefined; throw error; });
   return bootstrapPromise;
 }
-
 async function runBootstrap() {
   await ensureSchema();
   const db = getDb();
@@ -33,13 +32,29 @@ async function runBootstrap() {
       args: ["Planilla Art.177", planillaCode, "Vitalicia · 1 equipo", planillaProductId]
     });
   }
-  const planillaPlanCount = await db.execute({sql:"SELECT COUNT(*) AS count FROM commercial_plans WHERE product_id=?",args:[planillaProductId]});
-  if (Number(planillaPlanCount.rows[0]?.count || 0) === 0) {
+
+  // Existing plans may be inactive or have outdated terms. Always repair the
+  // canonical single-device lifetime offer instead of counting inactive rows.
+  const planLookup = await db.execute({
+    sql: "SELECT id FROM commercial_plans WHERE product_id=? ORDER BY CASE WHEN id=? THEN 0 ELSE 1 END LIMIT 1",
+    args: [planillaProductId, "plan-planilla-art177-vitalicio"]
+  });
+  const planillaPlanId = planLookup.rows[0]?.id ? String(planLookup.rows[0].id) : "plan-planilla-art177-vitalicio";
+  if (planillaPlanId === "plan-planilla-art177-vitalicio" && !planLookup.rows[0]) {
     await db.execute({
       sql: "INSERT INTO commercial_plans (id,product_id,name,description,price_amount,currency,duration_days,max_activations,active) VALUES (?,?,?,?,?,'USD',NULL,1,1)",
-      args: ["plan-planilla-art177-vitalicio", planillaProductId, "Vitalicio · 1 equipo", "Licencia vitalicia para un solo equipo. Sin vencimiento.", 40]
+      args: [planillaPlanId, planillaProductId, "Vitalicio · 1 equipo", "Licencia vitalicia para un solo equipo. Sin vencimiento.", 40]
+    });
+  } else {
+    await db.execute({
+      sql: "UPDATE commercial_plans SET product_id=?,name=?,description=?,price_amount=40,currency='USD',duration_days=NULL,max_activations=1,active=1 WHERE id=?",
+      args: [planillaProductId, "Vitalicio · 1 equipo", "Licencia vitalicia para un solo equipo. Sin vencimiento.", planillaPlanId]
     });
   }
+  await db.execute({
+    sql: "UPDATE commercial_plans SET active=0 WHERE product_id=? AND id<>?",
+    args: [planillaProductId, planillaPlanId]
+  });
 
   const email = process.env.CRM_ADMIN_EMAIL?.trim().toLowerCase();
   const password = process.env.CRM_ADMIN_PASSWORD;

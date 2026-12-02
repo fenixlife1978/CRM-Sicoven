@@ -11,19 +11,32 @@ const ACTIVATION_WINDOW_SECONDS = 15 * 60;
 const ACTIVATION_MAX_FAILURES = 10;
 
 function createOfflineLicenseToken(input: { licenseId: string; productCode: string; installationId: string; offlineDays: number; expiresAt: string | null }) {
-  const privatePem = process.env.SIFER360_LICENSE_SIGNING_PRIVATE_KEY;
-  if (!privatePem) throw new Error("Falta configurar SIFER360_LICENSE_SIGNING_PRIVATE_KEY en producción.");
+  const privatePem = input.productCode === "CERTIFICACIONESVE_DESKTOP"
+    ? (process.env.CERTIFICACIONESVE_LICENSE_SIGNING_PRIVATE_KEY
+      || (process.env.CERTIFICACIONESVE_LICENSE_SIGNING_PRIVATE_KEY_B64
+        ? Buffer.from(process.env.CERTIFICACIONESVE_LICENSE_SIGNING_PRIVATE_KEY_B64, "base64").toString("utf8")
+        : undefined))
+    : process.env.SIFER360_LICENSE_SIGNING_PRIVATE_KEY;
+  if (!privatePem) throw new Error(input.productCode === "CERTIFICACIONESVE_DESKTOP"
+    ? "Falta configurar CERTIFICACIONESVE_LICENSE_SIGNING_PRIVATE_KEY en producción."
+    : "Falta configurar SIFER360_LICENSE_SIGNING_PRIVATE_KEY en producción.");
   const issuedAt = new Date();
-  const offlineLimit = new Date(issuedAt.getTime() + input.offlineDays * 86400000);
   const licenseExpiry = input.expiresAt ? new Date(input.expiresAt) : null;
-  const offlineUntil = licenseExpiry && licenseExpiry.getTime() < offlineLimit.getTime() ? licenseExpiry : offlineLimit;
+  // CertificacionesVE has a perpetual, one-device offer: once activated, its
+  // signed offline entitlement must remain valid without periodic check-ins.
+  const perpetualOffline = input.productCode === "CERTIFICACIONESVE_DESKTOP" && !licenseExpiry;
+  const offlineLimit = new Date(issuedAt.getTime() + input.offlineDays * 86400000);
+  const offlineUntil = perpetualOffline
+    ? null
+    : licenseExpiry && licenseExpiry.getTime() < offlineLimit.getTime() ? licenseExpiry : offlineLimit;
   const payload = {
     v: 1,
     licenseId: input.licenseId,
     productCode: input.productCode,
     installationId: input.installationId,
     issuedAt: issuedAt.toISOString(),
-    offlineUntil: offlineUntil.toISOString(),
+    offlineUntil: offlineUntil ? offlineUntil.toISOString() : null,
+    perpetualOffline,
     expiresAt: licenseExpiry ? licenseExpiry.toISOString() : null
   };
   const encodedPayload = Buffer.from(JSON.stringify(payload));

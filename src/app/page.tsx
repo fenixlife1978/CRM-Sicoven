@@ -50,24 +50,31 @@ export default async function PublicCatalogPage() {
     }));
     // Sincronizar las fichas de escritorio con sus Releases oficiales estables.
     for (const product of products) {
-      const isNotaria = product.product_code === "NOTARIAVE_DESKTOP" || normalizeProductName(product.name) === "notariave";
-      const isSifer = product.product_code === "SIFER360_LICORERIA" || normalizeProductName(product.name) === "sifer360licoreria";
-      const isSicoven = product.product_code === "SICOVEN_DESKTOP" || normalizeProductName(product.name) === "sicoven";
-      if (!isNotaria && !isSifer && !isSicoven) continue;
-      const ownerRepo = isNotaria ? "NotariaVE" : isSifer ? "Sifer360-licoreria" : "sicoven-descargas";
+      const normalizedName = normalizeProductName(product.name);
+      const isNotaria = product.product_code === "NOTARIAVE_DESKTOP" || normalizedName === "notariave";
+      const isSifer = product.product_code === "SIFER360_LICORERIA" || normalizedName === "sifer360licoreria";
+      const isSicoven = product.product_code === "SICOVEN_DESKTOP" || normalizedName === "sicoven";
+      const isCertificaciones = product.product_code === "CERTIFICACIONESVE_DESKTOP" || normalizedName === "certificacionesve";
+      if (!isNotaria && !isSifer && !isSicoven && !isCertificaciones) continue;
+      const ownerRepo = isNotaria ? "NotariaVE" : isSifer ? "Sifer360-licoreria" : isSicoven ? "sicoven-descargas" : null;
       try {
-        const response = await fetch(`https://api.github.com/repos/fenixlife1978/${ownerRepo}/releases/latest`, {
+        const releaseUrl = isCertificaciones
+          ? "https://api.github.com/repos/tauro110710/CertificacionesVE/releases/latest"
+          : `https://api.github.com/repos/fenixlife1978/${ownerRepo}/releases/latest`;
+        const response = await fetch(releaseUrl, {
           headers: { Accept: "application/vnd.github+json", "User-Agent": "CRM-SICOVEN-Catalog" },
           cache: "no-store",
           signal: AbortSignal.timeout(10000)
         });
         if (response.ok) {
           const release = await response.json() as { tag_name?: string; assets?: Array<{ name?: string; browser_download_url?: string }> };
-          const installerPattern = isNotaria
-            ? /^Notaria\.VE\.Setup\.\d+\.\d+\.\d+\.exe$/i
-            : isSifer
-              ? /^SIFER360-\d+\.\d+\.\d+-Instalador\.exe$/i
-              : /^SICOVEN-Setup-\d+\.\d+\.\d+-x64\.exe$/i;
+          const installerPattern = isCertificaciones
+            ? /^CertificacionesVE-Setup-\d+\.\d+\.\d+\.exe$/i
+            : isNotaria
+              ? /^Notaria\.VE\.Setup\.\d+\.\d+\.\d+\.exe$/i
+              : isSifer
+                ? /^SIFER360-\d+\.\d+\.\d+-Instalador\.exe$/i
+                : /^SICOVEN-Setup-\d+\.\d+\.\d+-x64\.exe$/i;
           const installer = (release.assets || []).find(asset => installerPattern.test(String(asset.name || "")));
           if (installer?.browser_download_url) {
             product.version = String(release.tag_name || "").replace(/^v/i, "") || product.version;

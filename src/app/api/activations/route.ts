@@ -12,7 +12,10 @@ const ACTIVATION_MAX_FAILURES = 10;
 
 function createOfflineLicenseToken(input: { licenseId: string; productCode: string; installationId: string; offlineDays: number; expiresAt: string | null }) {
   const privatePem = input.productCode === "CERTIFICACIONESVE_DESKTOP"
-    ? process.env.CERTIFICACIONESVE_LICENSE_SIGNING_PRIVATE_KEY
+    ? (process.env.CERTIFICACIONESVE_LICENSE_SIGNING_PRIVATE_KEY
+      || (process.env.CERTIFICACIONESVE_LICENSE_SIGNING_PRIVATE_KEY_B64
+        ? Buffer.from(process.env.CERTIFICACIONESVE_LICENSE_SIGNING_PRIVATE_KEY_B64, "base64").toString("utf8")
+        : undefined))
     : process.env.SIFER360_LICENSE_SIGNING_PRIVATE_KEY;
   if (!privatePem) throw new Error(input.productCode === "CERTIFICACIONESVE_DESKTOP"
     ? "Falta configurar CERTIFICACIONESVE_LICENSE_SIGNING_PRIVATE_KEY en producción."

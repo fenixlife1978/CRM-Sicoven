@@ -11,8 +11,12 @@ const ACTIVATION_WINDOW_SECONDS = 15 * 60;
 const ACTIVATION_MAX_FAILURES = 10;
 
 function createOfflineLicenseToken(input: { licenseId: string; productCode: string; installationId: string; offlineDays: number; expiresAt: string | null }) {
-  const privatePem = process.env.SIFER360_LICENSE_SIGNING_PRIVATE_KEY;
-  if (!privatePem) throw new Error("Falta configurar SIFER360_LICENSE_SIGNING_PRIVATE_KEY en producción.");
+  const privatePem = input.productCode === "CERTIFICACIONESVE_DESKTOP"
+    ? process.env.CERTIFICACIONESVE_LICENSE_SIGNING_PRIVATE_KEY
+    : process.env.SIFER360_LICENSE_SIGNING_PRIVATE_KEY;
+  if (!privatePem) throw new Error(input.productCode === "CERTIFICACIONESVE_DESKTOP"
+    ? "Falta configurar CERTIFICACIONESVE_LICENSE_SIGNING_PRIVATE_KEY en producción."
+    : "Falta configurar SIFER360_LICENSE_SIGNING_PRIVATE_KEY en producción.");
   const issuedAt = new Date();
   const licenseExpiry = input.expiresAt ? new Date(input.expiresAt) : null;
   // CertificacionesVE has a perpetual, one-device offer: once activated, its

@@ -79,7 +79,7 @@ export default async function PublicCatalogPage() {
           if (installer?.browser_download_url) {
             product.version = String(release.tag_name || "").replace(/^v/i, "") || product.version;
             product.download_url = installer.browser_download_url;
-            product.download_label = "Descarga gratuita · Instalador Windows · v" + product.version;
+            product.download_label = "Instalador Windows · v" + product.version;
             await getDb().execute({
               sql: "UPDATE products SET version=?,download_url=?,download_label=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
               args: [product.version, product.download_url, product.download_label, product.id]

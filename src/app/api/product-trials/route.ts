@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 const NO_STORE = { "Cache-Control": "no-store" };
 
 function issueTrialToken(payload: Record<string, unknown>) {
-  const pem = process.env.CERTIFICACIONESVE_LICENSE_SIGNING_PRIVATE_KEY;
+  const pem = process.env.CERTIFICACIONESVE_LICENSE_SIGNING_PRIVATE_KEY\n    || (process.env.CERTIFICACIONESVE_LICENSE_SIGNING_PRIVATE_KEY_B64\n      ? Buffer.from(process.env.CERTIFICACIONESVE_LICENSE_SIGNING_PRIVATE_KEY_B64, "base64").toString("utf8")\n      : undefined);
   if (!pem) throw new Error("Falta CERTIFICACIONESVE_LICENSE_SIGNING_PRIVATE_KEY.");
   const bytes = Buffer.from(JSON.stringify(payload));
   const signature = sign(null, bytes, createPrivateKey(pem));

@@ -24,12 +24,12 @@ async function runBootstrap() {
     planillaProductId = "prod-planilla-art177";
     await db.execute({
       sql: "INSERT INTO products (id,name,product_code,edition,version,description,slogan,download_url,download_label,status) VALUES (?,?,?,?,?,?,?,?,?,'active')",
-      args: [planillaProductId, "Planilla Art.177", planillaCode, "Vitalicia · 1 equipo", "1.0.2", "Control local de entradas y salidas de inventario conforme al Artículo 177 del Reglamento de la Ley de ISLR.", "Control de inventario y planilla oficial en tu equipo.", "https://github.com/tauro110710/Planilla/releases/download/V1.0.2/Planilla-Art177-Setup-v1.0.2.exe", "Windows · v1.0.2 · Instalador"]
+      args: [planillaProductId, "Planilla Art.177", planillaCode, "Vitalicia · 1 equipo", "1.0.3", "Control local de entradas y salidas de inventario conforme al Artículo 177 del Reglamento de la Ley de ISLR.", "Control de inventario y planilla oficial en tu equipo.", "https://github.com/tauro110710/Planilla/releases/download/V1.0.3/Planilla-Art177-Setup-v1.0.3.exe", "Windows · v1.0.3 · Instalador"]
     });
   } else {
     await db.execute({
       sql: "UPDATE products SET name=?,product_code=?,edition=?,version=?,download_url=?,download_label=?,status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?",
-      args: ["Planilla Art.177", planillaCode, "Vitalicia · 1 equipo", "1.0.2", "https://github.com/tauro110710/Planilla/releases/download/V1.0.2/Planilla-Art177-Setup-v1.0.2.exe", "Windows · v1.0.2 · Instalador", planillaProductId]
+      args: ["Planilla Art.177", planillaCode, "Vitalicia · 1 equipo", "1.0.3", "https://github.com/tauro110710/Planilla/releases/download/V1.0.3/Planilla-Art177-Setup-v1.0.3.exe", "Windows · v1.0.3 · Instalador", planillaProductId]
     });
   }
 

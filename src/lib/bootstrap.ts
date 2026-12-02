@@ -56,6 +56,19 @@ async function runBootstrap() {
     args: [planillaProductId, planillaPlanId]
   });
 
+  // Vincular el producto CertificacionesVE ya creado en el CRM con su Release oficial.
+  // La búsqueda es idempotente y conserva su descripción, slogan, imágenes, planes y licencias.
+  const certificacionesProduct = await db.execute({
+    sql: "SELECT id FROM products WHERE product_code='CERTIFICACIONESVE_DESKTOP' OR LOWER(REPLACE(REPLACE(REPLACE(TRIM(name),' ',''),'-',''),'_',''))='certificacionesve' ORDER BY CASE WHEN product_code='CERTIFICACIONESVE_DESKTOP' THEN 0 ELSE 1 END,created_at,id LIMIT 1"
+  });
+  if (certificacionesProduct.rows.length) {
+    const productId = String(certificacionesProduct.rows[0].id);
+    await db.execute({
+      sql: "UPDATE products SET product_code='CERTIFICACIONESVE_DESKTOP',version='1.0.0',download_url='https://github.com/tauro110710/CertificacionesVE/releases/download/v1.0.0/CertificacionesVE-Setup-1.0.0.exe',download_label='Descarga gratuita · Instalador Windows · v1.0.0',status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?",
+      args: [productId]
+    });
+  }
+
   const email = process.env.CRM_ADMIN_EMAIL?.trim().toLowerCase();
   const password = process.env.CRM_ADMIN_PASSWORD;
   if (!email || !password) return;

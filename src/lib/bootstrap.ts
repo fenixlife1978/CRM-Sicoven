@@ -64,7 +64,7 @@ async function runBootstrap() {
   if (certificacionesProduct.rows.length) {
     const productId = String(certificacionesProduct.rows[0].id);
     await db.execute({
-      sql: "UPDATE products SET product_code='CERTIFICACIONESVE_DESKTOP',version='1.0.0',download_url='https://github.com/tauro110710/CertificacionesVE/releases/download/v1.0.0/CertificacionesVE-Setup-1.0.0.exe',download_label='Descarga gratuita · Instalador Windows · v1.0.0',status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?",
+      sql: "UPDATE products SET product_code='CERTIFICACIONESVE_DESKTOP',version=CASE WHEN product_code='CERTIFICACIONESVE_DESKTOP' THEN version ELSE '1.0.0' END,download_url=CASE WHEN product_code='CERTIFICACIONESVE_DESKTOP' THEN download_url ELSE 'https://github.com/tauro110710/CertificacionesVE/releases/download/v1.0.0/CertificacionesVE-Setup-1.0.0.exe' END,download_label=CASE WHEN product_code='CERTIFICACIONESVE_DESKTOP' THEN download_label ELSE 'Descarga gratuita · Instalador Windows · v1.0.0' END,status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?",
       args: [productId]
     });
   }

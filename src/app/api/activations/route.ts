@@ -14,16 +14,22 @@ function createOfflineLicenseToken(input: { licenseId: string; productCode: stri
   const privatePem = process.env.SIFER360_LICENSE_SIGNING_PRIVATE_KEY;
   if (!privatePem) throw new Error("Falta configurar SIFER360_LICENSE_SIGNING_PRIVATE_KEY en producción.");
   const issuedAt = new Date();
-  const offlineLimit = new Date(issuedAt.getTime() + input.offlineDays * 86400000);
   const licenseExpiry = input.expiresAt ? new Date(input.expiresAt) : null;
-  const offlineUntil = licenseExpiry && licenseExpiry.getTime() < offlineLimit.getTime() ? licenseExpiry : offlineLimit;
+  // CertificacionesVE has a perpetual, one-device offer: once activated, its
+  // signed offline entitlement must remain valid without periodic check-ins.
+  const perpetualOffline = input.productCode === "CERTIFICACIONESVE_DESKTOP" && !licenseExpiry;
+  const offlineLimit = new Date(issuedAt.getTime() + input.offlineDays * 86400000);
+  const offlineUntil = perpetualOffline
+    ? null
+    : licenseExpiry && licenseExpiry.getTime() < offlineLimit.getTime() ? licenseExpiry : offlineLimit;
   const payload = {
     v: 1,
     licenseId: input.licenseId,
     productCode: input.productCode,
     installationId: input.installationId,
     issuedAt: issuedAt.toISOString(),
-    offlineUntil: offlineUntil.toISOString(),
+    offlineUntil: offlineUntil ? offlineUntil.toISOString() : null,
+    perpetualOffline,
     expiresAt: licenseExpiry ? licenseExpiry.toISOString() : null
   };
   const encodedPayload = Buffer.from(JSON.stringify(payload));

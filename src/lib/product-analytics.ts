@@ -17,6 +17,9 @@ export async function ensureProductAnalyticsSchema() {
         campaign TEXT,
         landing_path TEXT,
         referrer_host TEXT,
+        country TEXT NOT NULL DEFAULT '',
+        region TEXT NOT NULL DEFAULT '',
+        city TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
       )` },
       { sql: "CREATE INDEX IF NOT EXISTS product_analytics_product_date_idx ON product_analytics_events(product_id,created_at)" },
@@ -61,6 +64,14 @@ export async function ensureProductAnalyticsSchema() {
         UNION ALL
         SELECT id,product_id,event_type,NULL AS session_id,NULL AS source,NULL AS medium,NULL AS campaign,NULL AS landing_path,NULL AS referrer_host,created_at FROM product_install_telemetry_events` }
     ], "write");
+    // Forward-compatible schema migration for existing analytics databases.
+    const analyticsColumns = await db.execute({ sql: "PRAGMA table_info(product_analytics_events)" });
+    const analyticsColumnNames = new Set(analyticsColumns.rows.map((row) => String(row.name)));
+    for (const column of ["country", "region", "city"]) {
+      if (!analyticsColumnNames.has(column)) {
+        await db.execute({ sql: `ALTER TABLE product_analytics_events ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''` });
+      }
+    }
   })().catch((error) => { schemaReady = undefined; throw error; });
   return schemaReady;
 }

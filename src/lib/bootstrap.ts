@@ -73,10 +73,12 @@ async function runBootstrap() {
     certificacionesProductId = verifyProduct.rows[0]?.id ? String(verifyProduct.rows[0].id) : "";
   } else {
     await db.execute({
-      sql: "UPDATE products SET product_code='CERTIFICACIONESVE_DESKTOP',status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?",
+      sql: "UPDATE products SET product_code='CERTIFICACIONESVE_DESKTOP',version='1.1.4',download_url='https://github.com/tauro110710/CertificacionesVE/releases/download/v1.1.4/CertificacionesVE-Setup-1.1.4.exe',download_label='CertificacionesVE v1.1.4 · Windows · Instalador',status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?",
       args: [certificacionesProductId]
     });
   }
+  // La ficha central de CertificacionesVE apunta a la versión publicada y verificada.
+  // No se alteran planes, precios ni términos comerciales.
   // La telemetría solo necesita el registro de producto. No crea ni modifica
   // planes comerciales, precios, licencias o etiquetas de descarga.
 

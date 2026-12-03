@@ -93,8 +93,10 @@ export async function POST(request: NextRequest) {
       if (!installationId || !/^[a-f0-9-]{32,128}$/i.test(installationId)) {
         return json(request, { error: "Identificador de instalación inválido." }, 400);
       }
+      const telemetrySecret = process.env.SESSION_SECRET;
+      if (!telemetrySecret || telemetrySecret.length < 32) return json(request, { error: "Telemetría no configurada." }, 503);
       const installationHash = createHash("sha256")
-        .update(process.env.SESSION_SECRET || "")
+        .update(telemetrySecret)
         .update(":CERTIFICACIONESVE_TELEMETRY_V1:")
         .update(installationId)
         .digest("hex");

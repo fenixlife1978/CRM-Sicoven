@@ -23,14 +23,16 @@ export async function GET(request: NextRequest) {
       args: [productCode]
     });
     const row = result.rows[0];
-    if (!row) return NextResponse.json({ error: "Instalador no disponible para este producto." }, { status: 404 });
-    const downloadUrl = String(row.download_url);
+    // Fallback from the public product card; only GitHub release EXE URLs are accepted.
+    const fallbackUrl = clean(request.nextUrl.searchParams.get("fallback"), 2000);
+    const downloadUrl = row?.download_url ? String(row.download_url) : fallbackUrl;
+    if (!downloadUrl) return NextResponse.json({ error: "Instalador no disponible para este producto." }, { status: 404 });
     let target: URL;
     try {
       target = new URL(downloadUrl);
-      if (target.protocol !== "https:" && target.protocol !== "http:") throw new Error("unsupported protocol");
+      if (target.protocol !== "https:" || target.hostname !== "github.com" || !target.pathname.includes("/releases/download/") || !target.pathname.toLowerCase().endsWith(".exe")) throw new Error("URL no permitida");
     } catch {
-      return NextResponse.json({ error: "URL del instalador inválida." }, { status: 503 });
+      return NextResponse.json({ error: "URL del instalador inválida o no oficial." }, { status: 503 });
     }
 
     // Count the user-initiated download from the CRM catalog and store only coarse

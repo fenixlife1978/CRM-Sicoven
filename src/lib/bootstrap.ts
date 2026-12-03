@@ -28,10 +28,25 @@ async function runBootstrap() {
     });
   } else {
     await db.execute({
-      sql: "UPDATE products SET name=?,product_code=?,edition=?,version=?,download_url=?,download_label=?,status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?",
-      args: ["Planilla Art.177", planillaCode, "Vitalicia · 1 equipo", "1.0.7", "https://github.com/tauro110710/Planilla/releases/download/V1.0.7/Planilla-Art177-Setup-v1.0.7.exe", "Windows · v1.0.7 · Instalador", planillaProductId]
+      sql: "UPDATE products SET name=?,product_code=?,edition=?,status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?",
+      args: ["Planilla Art.177", planillaCode, "Vitalicia · 1 equipo", planillaProductId]
     });
   }
+  // GitHub Release oficial: no fijar versión ni degradar la ficha cuando el API falle.
+  try {
+    const response = await fetch("https://api.github.com/repos/tauro110710/Planilla/releases/latest", {
+      headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "CRM-SICOVEN" },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (response.ok) {
+      const release = await response.json() as { tag_name?: string; draft?: boolean; prerelease?: boolean; assets?: Array<{ name?: string; browser_download_url?: string }> };
+      const version = String(release.tag_name || "").replace(/^v/i, "");
+      const asset = (release.assets || []).find((a) => /Planilla-Art177-Setup-v[0-9.]+\.exe$/i.test(String(a.name || "")) && /^https:\/\/github\.com\//i.test(String(a.browser_download_url || "")));
+      if (!release.draft && !release.prerelease && /^\d+\.\d+\.\d+$/.test(version) && asset?.browser_download_url) {
+        await db.execute({ sql: "UPDATE products SET version=?,download_url=?,download_label=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", args: [version, asset.browser_download_url, `Windows · v${version} · Instalador`, planillaProductId] });
+      }
+    }
+  } catch { /* Mantener la última versión sincronizada si GitHub no responde. */ }
 
   // Existing plans may be inactive or have outdated terms. Always repair the
   // canonical single-device lifetime offer instead of counting inactive rows.
@@ -73,10 +88,25 @@ async function runBootstrap() {
     certificacionesProductId = verifyProduct.rows[0]?.id ? String(verifyProduct.rows[0].id) : "";
   } else {
     await db.execute({
-      sql: "UPDATE products SET product_code='CERTIFICACIONESVE_DESKTOP',version='1.1.7',download_url='https://github.com/tauro110710/CertificacionesVE/releases/download/v1.1.7/CertificacionesVE-Setup-1.1.5.exe',download_label='CertificacionesVE v1.1.7 · Windows · Instalador',status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?",
+      sql: "UPDATE products SET product_code='CERTIFICACIONESVE_DESKTOP',status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?",
       args: [certificacionesProductId]
     });
   }
+  // CertificacionesVE: resolver tag y asset del Release oficial, sin URLs de versiones fijas.
+  try {
+    const response = await fetch("https://api.github.com/repos/tauro110710/CertificacionesVE/releases/latest", {
+      headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "CRM-SICOVEN" },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (response.ok) {
+      const release = await response.json() as { tag_name?: string; draft?: boolean; prerelease?: boolean; assets?: Array<{ name?: string; browser_download_url?: string }> };
+      const version = String(release.tag_name || "").replace(/^v/i, "");
+      const asset = (release.assets || []).find((a) => /CertificacionesVE-Setup-[0-9.]+\.exe$/i.test(String(a.name || "")) && /^https:\/\/github\.com\//i.test(String(a.browser_download_url || "")));
+      if (!release.draft && !release.prerelease && /^\d+\.\d+\.\d+$/.test(version) && asset?.browser_download_url) {
+        await db.execute({ sql: "UPDATE products SET version=?,download_url=?,download_label=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", args: [version, asset.browser_download_url, `CertificacionesVE v${version} · Windows · Instalador`, certificacionesProductId] });
+      }
+    }
+  } catch { /* Mantener la última versión sincronizada si GitHub no responde. */ }
   // La ficha central de CertificacionesVE apunta a la versión publicada y verificada.
   // No se alteran planes, precios ni términos comerciales.
   // La telemetría solo necesita el registro de producto. No crea ni modifica

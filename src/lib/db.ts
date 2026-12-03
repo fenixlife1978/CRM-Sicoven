@@ -293,10 +293,10 @@ export async function ensureSchema() {
       };
       const tag = String(release.tag_name || "").replace(/^v/i, "");
       const asset = (release.assets || []).find((item) =>
-        /^SICOVEN-Setup-.*-x64\\.exe$/i.test(String(item.name || "")) &&
-        /^https:\\/\\/github\\.com\\//i.test(String(item.browser_download_url || ""))
+        /^SICOVEN-Setup-.*-x64\.exe$/i.test(String(item.name || "")) &&
+        /^https:\/\/github\.com\//i.test(String(item.browser_download_url || ""))
       );
-      if (!release.draft && !release.prerelease && /^\\d+\\.\\d+\\.\\d+$/.test(tag) && asset?.browser_download_url) {
+      if (!release.draft && !release.prerelease && /^\d+\.\d+\.\d+$/.test(tag) && asset?.browser_download_url) {
         await db.execute({
           sql: "UPDATE products SET name='Sicoven',edition='Sistema contable',version=?,download_url=?,download_label=?,status='active',updated_at=CURRENT_TIMESTAMP WHERE product_code='SICOVEN_DESKTOP' OR id='prod-sicoven'",
           args: [tag, asset.browser_download_url, `Descarga gratuita · Instalador Windows · v${tag}`]

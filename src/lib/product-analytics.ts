@@ -38,10 +38,28 @@ export async function ensureProductAnalyticsSchema() {
       )` },
       { sql: "CREATE INDEX IF NOT EXISTS product_telemetry_product_date_idx ON product_telemetry_events(product_id,created_at)" },
       { sql: "CREATE INDEX IF NOT EXISTS product_telemetry_event_date_idx ON product_telemetry_events(event_type,created_at)" },
-      { sql: `CREATE VIEW IF NOT EXISTS product_analytics_all_events AS
+      { sql: `CREATE TABLE IF NOT EXISTS product_install_telemetry_events (
+        id TEXT PRIMARY KEY,
+        product_id TEXT NOT NULL REFERENCES products(id),
+        event_type TEXT NOT NULL CHECK(event_type IN ('install','first_launch')),
+        installation_hash TEXT NOT NULL,
+        app_version TEXT NOT NULL DEFAULT '',
+        platform TEXT NOT NULL DEFAULT '',
+        country TEXT NOT NULL DEFAULT '',
+        region TEXT NOT NULL DEFAULT '',
+        city TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE(product_id,event_type,installation_hash)
+      )` },
+      { sql: "CREATE INDEX IF NOT EXISTS product_install_telemetry_product_date_idx ON product_install_telemetry_events(product_id,created_at)" },
+      { sql: "CREATE INDEX IF NOT EXISTS product_install_telemetry_geo_idx ON product_install_telemetry_events(country,region,city,created_at)" },
+      { sql: "DROP VIEW IF EXISTS product_analytics_all_events" },
+      { sql: `CREATE VIEW product_analytics_all_events AS
         SELECT id,product_id,event_type,session_id,source,medium,campaign,landing_path,referrer_host,created_at FROM product_analytics_events
         UNION ALL
-        SELECT id,product_id,event_type,session_id,source,medium,campaign,landing_path,referrer_host,created_at FROM product_telemetry_events` }
+        SELECT id,product_id,event_type,session_id,source,medium,campaign,landing_path,referrer_host,created_at FROM product_telemetry_events
+        UNION ALL
+        SELECT id,product_id,event_type,installation_hash AS session_id,NULL AS source,NULL AS medium,NULL AS campaign,NULL AS landing_path,NULL AS referrer_host,created_at FROM product_install_telemetry_events` }
     ], "write");
   })().catch((error) => { schemaReady = undefined; throw error; });
   return schemaReady;

@@ -50,10 +50,9 @@ export default function ProductDownloadLink({ href, productCode, productName, la
   return (
     <a
       className="catalog-download"
-      href={href}
+      href={productCode ? "/api/download?productCode=" + encodeURIComponent(productCode) : href}
       target="_blank"
       rel="noopener noreferrer"
-      onClick={() => sendEvent(productCode, "download_click")}
       aria-label={"Descargar instalador de " + productName}
     >
       <svg viewBox="0 0 48 48" aria-hidden="true">

@@ -55,12 +55,15 @@ export default async function PublicCatalogPage() {
       const isSifer = product.product_code === "SIFER360_LICORERIA" || normalizedName === "sifer360licoreria";
       const isSicoven = product.product_code === "SICOVEN_DESKTOP" || normalizedName === "sicoven";
       const isCertificaciones = product.product_code === "CERTIFICACIONESVE_DESKTOP" || normalizedName === "certificacionesve";
-      if (!isNotaria && !isSifer && !isSicoven && !isCertificaciones) continue;
+      const isPlanilla = product.product_code === "PLANILLA_ART177_DESKTOP" || (normalizedName.includes("planilla") && normalizedName.includes("art177"));
+      if (!isNotaria && !isSifer && !isSicoven && !isCertificaciones && !isPlanilla) continue;
       const ownerRepo = isNotaria ? "NotariaVE" : isSifer ? "Sifer360-licoreria" : isSicoven ? "sicoven-descargas" : null;
       try {
         const releaseUrl = isCertificaciones
           ? "https://api.github.com/repos/tauro110710/CertificacionesVE/releases/latest"
-          : `https://api.github.com/repos/fenixlife1978/${ownerRepo}/releases/latest`;
+          : isPlanilla
+            ? "https://api.github.com/repos/tauro110710/Planilla/releases/latest"
+            : `https://api.github.com/repos/fenixlife1978/${ownerRepo}/releases/latest`;
         const response = await fetch(releaseUrl, {
           headers: { Accept: "application/vnd.github+json", "User-Agent": "CRM-SICOVEN-Catalog" },
           cache: "no-store",
@@ -74,7 +77,9 @@ export default async function PublicCatalogPage() {
               ? /^Notaria\.VE\.Setup\.\d+\.\d+\.\d+\.exe$/i
               : isSifer
                 ? /^SIFER360-\d+\.\d+\.\d+-Instalador\.exe$/i
-                : /^SICOVEN-Setup-\d+\.\d+\.\d+-x64\.exe$/i;
+                : isPlanilla
+                  ? /^Planilla-Art177-Setup-v?\d+\.\d+\.\d+\.exe$/i
+                  : /^SICOVEN-Setup-\d+\.\d+\.\d+-x64\.exe$/i;
           const installer = (release.assets || []).find(asset => installerPattern.test(String(asset.name || "")));
           if (installer?.browser_download_url) {
             product.version = String(release.tag_name || "").replace(/^v/i, "") || product.version;

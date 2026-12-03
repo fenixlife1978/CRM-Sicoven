@@ -56,42 +56,29 @@ async function runBootstrap() {
     args: [planillaProductId, planillaPlanId]
   });
 
-  // Vincular el producto CertificacionesVE ya creado en el CRM con su Release oficial.
-  // La búsqueda es idempotente y conserva su descripción, slogan, imágenes, planes y licencias.
+  // Registrar CertificacionesVE en el catálogo central aunque aún no existiera.
+  // La identidad de producto habilita la recepción de eventos desde su desktop.
+  // Se conserva la ficha, versión, URL, imágenes y planes preexistentes.
   const certificacionesProduct = await db.execute({
     sql: "SELECT id FROM products WHERE product_code='CERTIFICACIONESVE_DESKTOP' OR LOWER(REPLACE(REPLACE(REPLACE(TRIM(name),' ',''),'-',''),'_',''))='certificacionesve' ORDER BY CASE WHEN product_code='CERTIFICACIONESVE_DESKTOP' THEN 0 ELSE 1 END,created_at,id LIMIT 1"
   });
-  if (certificacionesProduct.rows.length) {
-    const productId = String(certificacionesProduct.rows[0].id);
+  let certificacionesProductId = certificacionesProduct.rows[0]?.id ? String(certificacionesProduct.rows[0].id) : "";
+  if (!certificacionesProductId) {
+    certificacionesProductId = "prod-certificacionesve-desktop";
     await db.execute({
-      sql: "UPDATE products SET product_code='CERTIFICACIONESVE_DESKTOP',version=CASE WHEN product_code='CERTIFICACIONESVE_DESKTOP' THEN version ELSE '1.0.0' END,download_url=CASE WHEN product_code='CERTIFICACIONESVE_DESKTOP' THEN download_url ELSE 'https://github.com/tauro110710/CertificacionesVE/releases/download/v1.0.0/CertificacionesVE-Setup-1.0.0.exe' END,download_label=CASE WHEN product_code='CERTIFICACIONESVE_DESKTOP' THEN download_label ELSE 'Descarga gratuita · Instalador Windows · v1.0.0' END,status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?",
-      args: [productId]
+      sql: "INSERT OR IGNORE INTO products (id,name,product_code,edition,version,description,status) VALUES (?,?,?,?,?,?, 'active')",
+      args: [certificacionesProductId, "Certificaciones VE", "CERTIFICACIONESVE_DESKTOP", "Aplicación de escritorio Windows", "1.1.4", "Sistema local para emisión y gestión de certificaciones profesionales. La telemetría registra únicamente eventos mínimos de instalación y primera apertura."]
     });
-    const planLookup = await db.execute({
-      sql: "SELECT id FROM commercial_plans WHERE product_id=? ORDER BY CASE WHEN id='plan-certificacionesve-vitalicio' THEN 0 ELSE 1 END,created_at,id LIMIT 1",
-      args: [productId]
-    });
-    const planId = planLookup.rows[0]?.id ? String(planLookup.rows[0].id) : "plan-certificacionesve-vitalicio";
-    if (planLookup.rows.length) {
-      await db.execute({
-        sql: "UPDATE commercial_plans SET name='Vitalicio · 1 equipo',description='Licencia vitalicia para un solo equipo. Pago único de USD 50. Sin renovaciones ni pagos recurrentes.',price_amount=50,currency='USD',duration_days=NULL,max_activations=1,active=1,updated_at=CURRENT_TIMESTAMP WHERE id=?",
-        args: [planId]
-      });
-    } else {
-      await db.execute({
-        sql: "INSERT INTO commercial_plans (id,product_id,name,description,price_amount,currency,duration_days,max_activations,active) VALUES (?,?,? ,?,50,'USD',NULL,1,1)",
-        args: [planId,productId,'Vitalicio · 1 equipo','Licencia vitalicia para un solo equipo. Pago único de USD 50. Sin renovaciones ni pagos recurrentes.']
-      });
-    }
+    const verifyProduct = await db.execute({ sql: "SELECT id FROM products WHERE product_code='CERTIFICACIONESVE_DESKTOP' LIMIT 1" });
+    certificacionesProductId = verifyProduct.rows[0]?.id ? String(verifyProduct.rows[0].id) : "";
+  } else {
     await db.execute({
-      sql: "UPDATE commercial_plans SET active=0,updated_at=CURRENT_TIMESTAMP WHERE product_id=? AND id<>?",
-      args: [productId,planId]
-    });
-    await db.execute({
-      sql: "UPDATE products SET edition='Vitalicio · 1 equipo',download_label='Instalador Windows · v1.0.0',updated_at=CURRENT_TIMESTAMP WHERE id=?",
-      args: [productId]
+      sql: "UPDATE products SET product_code='CERTIFICACIONESVE_DESKTOP',status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?",
+      args: [certificacionesProductId]
     });
   }
+  // La telemetría solo necesita el registro de producto. No crea ni modifica
+  // planes comerciales, precios, licencias o etiquetas de descarga.
 
   const email = process.env.CRM_ADMIN_EMAIL?.trim().toLowerCase();
   const password = process.env.CRM_ADMIN_PASSWORD;

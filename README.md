@@ -10,6 +10,8 @@ CRM privado para administrar clientes, catálogo de productos, licencias de soft
 - Emisión de licencias con clave aleatoria; en la base de datos se almacena únicamente su hash y una pista parcial.
 - Activación de equipos exclusivamente en línea, validada contra el CRM y con límite de dispositivos aplicado dentro de una transacción.
 - Consulta de activaciones, revocación administrativa y registro de eventos en auditoría.
+- Analítica central de catálogo y telemetría de escritorio por producto en `/analitica`; los eventos se persisten en Turso y se consultan desde el CRM.
+- CertificacionesVE informa eventos anónimos de primera ejecución y primera apertura al endpoint existente; el CRM guarda el identificador hasheado y, cuando Vercel lo proporciona, ubicación aproximada. No se crea un receptor Vercel aparte.
 - Panel y módulos web que consultan la base de datos real; no se incorporan registros ficticios.
 - El CRM y las aplicaciones POS/licenciadas se mantienen separados; el cliente Electron de este repositorio solo empaqueta el acceso de escritorio al portal CRM.
 

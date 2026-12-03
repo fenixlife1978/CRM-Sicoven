@@ -2,7 +2,7 @@ name: CRM SICOVEN — verificación web
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/certificacionesve-telemetry]
   pull_request:
     branches: [main]
   workflow_dispatch:

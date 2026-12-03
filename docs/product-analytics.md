@@ -23,6 +23,13 @@ Enviar JSON con `product_code`, `event_type`, `session_id`, `source`, `medium`, 
 - La aplicación envía un identificador de instalación hasheado, versión, plataforma y tipo de evento. No transmite claves, nombres, correos, ventas, inventario, caja, clientes ni datos contables.
 - La telemetría puede desactivarse desde la aplicación. El CRM aplica el mismo límite de eventos por IP y no depende de esta telemetría para validar licencias.
 
+## Telemetría CertificacionesVE Desktop
+- El mismo endpoint público `POST /api/analytics/events` recibe `install` y `first_launch` para `product_code=CERTIFICACIONESVE_DESKTOP`, sin encabezado Origin desde Electron.
+- El evento `install` significa primera ejecución detectada tras instalar, no el momento exacto en que NSIS termina la instalación. `first_launch` se registra por separado.
+- El CRM hashea el identificador aleatorio de instalación antes de persistirlo y aplica idempotencia por producto + evento + instalación. Guarda versión, plataforma y ubicación aproximada que Vercel aporta por encabezados (país/región/ciudad); no GPS, IP en claro, datos de clientes ni expedientes.
+- El panel `/analitica` muestra instalaciones, primera apertura y agregados geográficos. Los datos se guardan en Turso del CRM, no en SQLite local de CertificacionesVE ni en un proyecto Vercel adicional.
+- El backend conserva límite de 120 eventos por hora por IP hash. La telemetría es independiente de licencias y no cambia el comportamiento offline de la aplicación.
+
 ## Configuración
 Añadir en Vercel:
 `ANALYTICS_ALLOWED_ORIGINS=https://sicoven-descargas.vercel.app`

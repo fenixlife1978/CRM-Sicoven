@@ -53,6 +53,7 @@ export async function ensureProductAnalyticsSchema() {
       )` },
       { sql: "CREATE INDEX IF NOT EXISTS product_install_telemetry_product_date_idx ON product_install_telemetry_events(product_id,created_at)" },
       { sql: "CREATE INDEX IF NOT EXISTS product_install_telemetry_geo_idx ON product_install_telemetry_events(country,region,city,created_at)" },
+      { sql: "DROP VIEW IF EXISTS product_analytics_all_events" },
       { sql: `CREATE VIEW product_analytics_all_events AS
         SELECT id,product_id,event_type,session_id,source,medium,campaign,landing_path,referrer_host,created_at FROM product_analytics_events
         UNION ALL

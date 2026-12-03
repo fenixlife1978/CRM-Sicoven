@@ -67,13 +67,13 @@ async function runBootstrap() {
     certificacionesProductId = "prod-certificacionesve-desktop";
     await db.execute({
       sql: "INSERT OR IGNORE INTO products (id,name,product_code,edition,version,description,status) VALUES (?,?,?,?,?,?, 'active')",
-      args: [certificacionesProductId, "Certificaciones VE", "CERTIFICACIONESVE_DESKTOP", "Aplicación de escritorio Windows", "1.1.5", "Sistema local para emisión y gestión de certificaciones profesionales. La telemetría registra únicamente eventos mínimos de instalación y primera apertura."]
+      args: [certificacionesProductId, "Certificaciones VE", "CERTIFICACIONESVE_DESKTOP", "Aplicación de escritorio Windows", "1.1.7", "Sistema local para emisión y gestión de certificaciones profesionales. La telemetría registra únicamente eventos mínimos de instalación y primera apertura."]
     });
     const verifyProduct = await db.execute({ sql: "SELECT id FROM products WHERE product_code='CERTIFICACIONESVE_DESKTOP' LIMIT 1" });
     certificacionesProductId = verifyProduct.rows[0]?.id ? String(verifyProduct.rows[0].id) : "";
   } else {
     await db.execute({
-      sql: "UPDATE products SET product_code='CERTIFICACIONESVE_DESKTOP',version='1.1.5',download_url='https://github.com/tauro110710/CertificacionesVE/releases/download/v1.1.5/CertificacionesVE-Setup-1.1.5.exe',download_label='CertificacionesVE v1.1.5 · Windows · Instalador',status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?",
+      sql: "UPDATE products SET product_code='CERTIFICACIONESVE_DESKTOP',version='1.1.7',download_url='https://github.com/tauro110710/CertificacionesVE/releases/download/v1.1.7/CertificacionesVE-Setup-1.1.5.exe',download_label='CertificacionesVE v1.1.7 · Windows · Instalador',status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?",
       args: [certificacionesProductId]
     });
   }

@@ -59,7 +59,7 @@ export async function ensureProductAnalyticsSchema() {
         UNION ALL
         SELECT id,product_id,event_type,session_id,source,medium,campaign,landing_path,referrer_host,created_at FROM product_telemetry_events
         UNION ALL
-        SELECT id,product_id,event_type,installation_hash AS session_id,NULL AS source,NULL AS medium,NULL AS campaign,NULL AS landing_path,NULL AS referrer_host,created_at FROM product_install_telemetry_events` }
+        SELECT id,product_id,event_type,NULL AS session_id,NULL AS source,NULL AS medium,NULL AS campaign,NULL AS landing_path,NULL AS referrer_host,created_at FROM product_install_telemetry_events` }
     ], "write");
   })().catch((error) => { schemaReady = undefined; throw error; });
   return schemaReady;

@@ -7,36 +7,60 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 function clean(value: string | null, max: number) {
-  return (value || "").trim().replace(/[\\u0000-\\u001f\\u007f]/g, "").slice(0, max);
+  return (value || "").trim().replace(/[\u0000-\u001f\u007f]/g, "").slice(0, max);
+}
+
+function officialInstaller(value: string | null): URL | null {
+  const raw = clean(value, 2000);
+  if (!raw) return null;
+  try {
+    const target = new URL(raw);
+    if (
+      target.protocol !== "https:" ||
+      target.hostname !== "github.com" ||
+      target.username || target.password ||
+      !target.pathname.includes("/releases/download/") ||
+      !target.pathname.toLowerCase().endsWith(".exe")
+    ) return null;
+    return target;
+  } catch {
+    return null;
+  }
 }
 
 export async function GET(request: NextRequest) {
   const productCode = clean(request.nextUrl.searchParams.get("productCode"), 80).toUpperCase();
   if (!productCode) return NextResponse.json({ error: "Código de producto requerido." }, { status: 400 });
 
+  // The catalog card carries an official-release fallback so downloads do not
+  // depend on Turso being reachable at click time.
+  const fallback = officialInstaller(request.nextUrl.searchParams.get("fallback"));
+  let downloadUrl: URL | null = fallback;
+  let productId: string | null = null;
+  let db: ReturnType<typeof getDb> | null = null;
+
   try {
     await bootstrapDatabase();
     await ensureProductAnalyticsSchema();
-    const db = getDb();
+    db = getDb();
     const result = await db.execute({
       sql: "SELECT id,download_url FROM products WHERE product_code=? AND status='active' AND download_url IS NOT NULL AND download_url<>'' ORDER BY updated_at DESC LIMIT 1",
       args: [productCode]
     });
     const row = result.rows[0];
-    // Fallback from the public product card; only GitHub release EXE URLs are accepted.
-    const fallbackUrl = clean(request.nextUrl.searchParams.get("fallback"), 2000);
-    const downloadUrl = row?.download_url ? String(row.download_url) : fallbackUrl;
-    if (!downloadUrl) return NextResponse.json({ error: "Instalador no disponible para este producto." }, { status: 404 });
-    let target: URL;
-    try {
-      target = new URL(downloadUrl);
-      if (target.protocol !== "https:" || target.hostname !== "github.com" || !target.pathname.includes("/releases/download/") || !target.pathname.toLowerCase().endsWith(".exe")) throw new Error("URL no permitida");
-    } catch {
-      return NextResponse.json({ error: "URL del instalador inválida o no oficial." }, { status: 503 });
-    }
+    if (row?.id) productId = String(row.id);
+    const catalogUrl = officialInstaller(row?.download_url ? String(row.download_url) : null);
+    if (catalogUrl) downloadUrl = catalogUrl;
+  } catch {
+    // Database/bootstrap outage must not make the public catalog installer unusable.
+  }
 
-    // Count the user-initiated download from the CRM catalog and store only coarse
-    // hosting-derived geo fields. Never persist the raw IP in analytics records.
+  if (!downloadUrl) {
+    return NextResponse.json({ error: "Instalador oficial no disponible o URL inválida. Revisa la ficha del producto." }, { status: 503 });
+  }
+
+  // Analytics are best-effort and only attached to an existing catalog product.
+  if (db && productId) {
     try {
       const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
       const ipHash = hashRequestIp(forwarded);
@@ -61,7 +85,7 @@ export async function GET(request: NextRequest) {
         await db.execute({
           sql: "INSERT INTO product_analytics_events(id,product_id,event_type,source,medium,landing_path,referrer_host,country,region,city) VALUES(?,?,?,?,?,?,?,?,?,?)",
           args: [
-            newAnalyticsEventId(), String(row.id), "download_click", "crm-catalog", "web", "/",
+            newAnalyticsEventId(), productId, "download_click", "crm-catalog", "web", "/",
             referrerHost,
             clean(request.headers.get("x-vercel-ip-country") || request.headers.get("cf-ipcountry"), 8),
             clean(request.headers.get("x-vercel-ip-country-region") || request.headers.get("x-region"), 80),
@@ -70,10 +94,9 @@ export async function GET(request: NextRequest) {
         });
       }
     } catch {
-      // Analytics failures must never prevent the user from downloading the installer.
+      // Analytics failures must never prevent the installer redirect.
     }
-    return NextResponse.redirect(target, 302);
-  } catch {
-    return NextResponse.json({ error: "No se pudo resolver el instalador del catálogo." }, { status: 503 });
   }
+
+  return NextResponse.redirect(downloadUrl, 302);
 }

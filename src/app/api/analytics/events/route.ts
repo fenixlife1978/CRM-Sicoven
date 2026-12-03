@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { ensureProductAnalyticsSchema, allowedAnalyticsOrigin, hashRequestIp, newAnalyticsEventId } from "@/lib/product-analytics";
 import { bootstrapDatabase } from "@/lib/bootstrap";
@@ -7,6 +8,7 @@ export const runtime = "nodejs";
 
 const eventTypes = new Set(["page_view","download_click","whatsapp_click","lead_submit"]);
 const desktopEventTypes = new Set(["app_launch","trial_started","trial_expired","license_activated","license_check","app_error"]);
+const installTelemetryTypes = new Set(["install","first_launch"]);
 
 function clean(value: unknown, max: number): string | null {
   if (typeof value !== "string") return null;

@@ -56,17 +56,29 @@ async function runBootstrap() {
     args: [planillaProductId, planillaPlanId]
   });
 
-  // Vincular el producto CertificacionesVE ya creado en el CRM con su Release oficial.
-  // La búsqueda es idempotente y conserva su descripción, slogan, imágenes, planes y licencias.
+  // Registrar CertificacionesVE en el catálogo central aunque aún no existiera.
+  // La identidad de producto habilita la recepción de eventos desde su desktop.
+  // Se conserva la ficha, versión, URL, imágenes y planes preexistentes.
   const certificacionesProduct = await db.execute({
     sql: "SELECT id FROM products WHERE product_code='CERTIFICACIONESVE_DESKTOP' OR LOWER(REPLACE(REPLACE(REPLACE(TRIM(name),' ',''),'-',''),'_',''))='certificacionesve' ORDER BY CASE WHEN product_code='CERTIFICACIONESVE_DESKTOP' THEN 0 ELSE 1 END,created_at,id LIMIT 1"
   });
-  if (certificacionesProduct.rows.length) {
-    const productId = String(certificacionesProduct.rows[0].id);
+  let certificacionesProductId = certificacionesProduct.rows[0]?.id ? String(certificacionesProduct.rows[0].id) : "";
+  if (!certificacionesProductId) {
+    certificacionesProductId = "prod-certificacionesve-desktop";
     await db.execute({
-      sql: "UPDATE products SET product_code='CERTIFICACIONESVE_DESKTOP',version=CASE WHEN product_code='CERTIFICACIONESVE_DESKTOP' THEN version ELSE '1.0.0' END,download_url=CASE WHEN product_code='CERTIFICACIONESVE_DESKTOP' THEN download_url ELSE 'https://github.com/tauro110710/CertificacionesVE/releases/download/v1.0.0/CertificacionesVE-Setup-1.0.0.exe' END,download_label=CASE WHEN product_code='CERTIFICACIONESVE_DESKTOP' THEN download_label ELSE 'Descarga gratuita · Instalador Windows · v1.0.0' END,status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?",
-      args: [productId]
+      sql: "INSERT OR IGNORE INTO products (id,name,product_code,edition,version,description,status) VALUES (?,?,?,?,?,?, 'active')",
+      args: [certificacionesProductId, "Certificaciones VE", "CERTIFICACIONESVE_DESKTOP", "Aplicación de escritorio Windows", "1.1.4", "Sistema local para emisión y gestión de certificaciones profesionales. La telemetría registra únicamente eventos mínimos de instalación y primera apertura."]
     });
+    const verifyProduct = await db.execute({ sql: "SELECT id FROM products WHERE product_code='CERTIFICACIONESVE_DESKTOP' LIMIT 1" });
+    certificacionesProductId = verifyProduct.rows[0]?.id ? String(verifyProduct.rows[0].id) : "";
+  } else {
+    await db.execute({
+      sql: "UPDATE products SET product_code='CERTIFICACIONESVE_DESKTOP',status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?",
+      args: [certificacionesProductId]
+    });
+  }
+  if (certificacionesProductId) {
+    const productId = certificacionesProductId;
     const planLookup = await db.execute({
       sql: "SELECT id FROM commercial_plans WHERE product_id=? ORDER BY CASE WHEN id='plan-certificacionesve-vitalicio' THEN 0 ELSE 1 END,created_at,id LIMIT 1",
       args: [productId]

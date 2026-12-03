@@ -50,7 +50,7 @@ export default function ProductDownloadLink({ href, productCode, productName, la
   return (
     <a
       className="catalog-download"
-      href={productCode ? "/api/download?productCode=" + encodeURIComponent(productCode) : href}
+      href={productCode ? "/api/download?productCode=" + encodeURIComponent(productCode) + "&fallback=" + encodeURIComponent(href) : href}
       target="_blank"
       rel="noopener noreferrer"
       aria-label={"Descargar instalador de " + productName}

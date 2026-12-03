@@ -279,11 +279,33 @@ export async function ensureSchema() {
     await db.execute("UPDATE products SET name = 'Sicoven', edition = 'Sistema contable' WHERE id = 'prod-sicoven'");
   }
 
-  // Mantener el catálogo comercial de SICOVEN sincronizado con la última versión estable publicada.
-  // Se actualiza el producto canónico sin alterar licencias, planes ni registros históricos.
-  await db.execute({
-    sql: "UPDATE products SET name='Sicoven',edition='Sistema contable',version='1.0.37',download_url='https://github.com/fenixlife1978/sicoven-descargas/releases/download/v1.0.37/SICOVEN-Setup-1.0.37-x64.exe',download_label='Descarga gratuita · Instalador Windows · v1.0.37',status='active',updated_at=CURRENT_TIMESTAMP WHERE product_code='SICOVEN_DESKTOP' OR id='prod-sicoven'"
-  });
+  // Sincronizar SICOVEN desde el Release oficial. GitHub es la fuente de verdad;
+  // nunca fijar una versión en el bootstrap ni degradar el catálogo por un fallo de red.
+  try {
+    const releaseResponse = await fetch("https://api.github.com/repos/tauro110710/Sicoven/releases/latest", {
+      headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "CRM-SICOVEN" },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (releaseResponse.ok) {
+      const release = await releaseResponse.json() as {
+        tag_name?: string; draft?: boolean; prerelease?: boolean;
+        assets?: Array<{ name?: string; browser_download_url?: string }>;
+      };
+      const tag = String(release.tag_name || "").replace(/^v/i, "");
+      const asset = (release.assets || []).find((item) =>
+        /^SICOVEN-Setup-.*-x64\\.exe$/i.test(String(item.name || "")) &&
+        /^https:\\/\\/github\\.com\\//i.test(String(item.browser_download_url || ""))
+      );
+      if (!release.draft && !release.prerelease && /^\\d+\\.\\d+\\.\\d+$/.test(tag) && asset?.browser_download_url) {
+        await db.execute({
+          sql: "UPDATE products SET name='Sicoven',edition='Sistema contable',version=?,download_url=?,download_label=?,status='active',updated_at=CURRENT_TIMESTAMP WHERE product_code='SICOVEN_DESKTOP' OR id='prod-sicoven'",
+          args: [tag, asset.browser_download_url, `Descarga gratuita · Instalador Windows · v${tag}`]
+        });
+      }
+    }
+  } catch {
+    // Si GitHub no responde, conservar los metadatos de la última versión guardada.
+  }
 
   // Producto SIFER360 LICORERÍA: independiente de SICOVEN y con planes comerciales propios.
   const siferProductResult = await db.execute({

@@ -157,7 +157,7 @@ export async function ensureSchema() {
   const notariaProduct = await db.execute({
     sql: "SELECT id FROM products WHERE product_code='NOTARIAVE_DESKTOP' OR LOWER(TRIM(name)) IN ('notariave','notaría ve','notaria ve') ORDER BY CASE WHEN product_code='NOTARIAVE_DESKTOP' THEN 0 ELSE 1 END, created_at, id LIMIT 1"
   });
-  let notariaProductId = notariaProduct.rows.length ? String(notariaProduct.rows[0].id) : "prod-notariave";
+  const notariaProductId = notariaProduct.rows.length ? String(notariaProduct.rows[0].id) : "prod-notariave";
   if (notariaProduct.rows.length) {
     await db.execute({
       sql: "UPDATE products SET name='Notaría VE',product_code='NOTARIAVE_DESKTOP',edition='Aplicación de escritorio para notarías',description=COALESCE(NULLIF(description,''),'Sistema local de gestión notarial para Windows.'),status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?",

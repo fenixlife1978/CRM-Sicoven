@@ -57,13 +57,15 @@ export default async function PublicCatalogPage() {
       const isCertificaciones = product.product_code === "CERTIFICACIONESVE_DESKTOP" || normalizedName === "certificacionesve";
       const isPlanilla = product.product_code === "PLANILLA_ART177_DESKTOP" || (normalizedName.includes("planilla") && normalizedName.includes("art177"));
       if (!isNotaria && !isSifer && !isSicoven && !isCertificaciones && !isPlanilla) continue;
-      const ownerRepo = isNotaria ? "NotariaVE" : isSifer ? "Sifer360-licoreria" : isSicoven ? "sicoven-descargas" : null;
+      const ownerRepo = isNotaria ? "NotariaVE" : isSifer ? "Sifer360-licoreria" : null;
       try {
         const releaseUrl = isCertificaciones
           ? "https://api.github.com/repos/tauro110710/CertificacionesVE/releases/latest"
           : isPlanilla
             ? "https://api.github.com/repos/tauro110710/Planilla/releases/latest"
-            : `https://api.github.com/repos/fenixlife1978/${ownerRepo}/releases/latest`;
+            : isSicoven
+              ? "https://api.github.com/repos/tauro110710/Sicoven/releases/latest"
+              : `https://api.github.com/repos/fenixlife1978/${ownerRepo}/releases/latest`;
         const response = await fetch(releaseUrl, {
           headers: { Accept: "application/vnd.github+json", "User-Agent": "CRM-SICOVEN-Catalog" },
           cache: "no-store",

@@ -57,13 +57,18 @@ export async function POST(request: NextRequest) {
     const productCode = clean(data.product_code, 80)?.toUpperCase() || null;
     const eventType = clean(data.event_type, 32);
     const isDesktopEvent = !!eventType && desktopEventTypes.has(eventType);
-    if (!productCode || !eventType || (!eventTypes.has(eventType) && !isDesktopEvent)) return json(request, { error: "Producto o evento inválido." }, 400);
-    // Las peticiones sin Origin solo se admiten para eventos técnicos de SIFER360 Desktop.
-    if (!origin && !(productCode === "SIFER360_LICORERIA" && isDesktopEvent)) {
+    const isInstallTelemetry = !!eventType && installTelemetryTypes.has(eventType);
+    if (!productCode || !eventType || (!eventTypes.has(eventType) && !isDesktopEvent && !isInstallTelemetry)) return json(request, { error: "Producto o evento inválido." }, 400);
+    // Eventos sin Origin se admiten solo para telemetría desktop autorizada por producto.
+    if (!origin && !((productCode === "SIFER360_LICORERIA" && isDesktopEvent) ||
+      (productCode === "CERTIFICACIONESVE_DESKTOP" && isInstallTelemetry))) {
       return json(request, { error: "Evento de escritorio no autorizado." }, 403);
     }
     if (isDesktopEvent && productCode !== "SIFER360_LICORERIA") {
       return json(request, { error: "El evento técnico no corresponde a este producto." }, 403);
+    }
+    if (isInstallTelemetry && productCode !== "CERTIFICACIONESVE_DESKTOP") {
+      return json(request, { error: "El evento de instalación no corresponde a este producto." }, 403);
     }
     const db = getDb();
     const product = await db.execute({ sql: "SELECT id FROM products WHERE product_code=? AND status='active' LIMIT 1", args: [productCode] });
@@ -83,15 +88,34 @@ export async function POST(request: NextRequest) {
       await db.execute({ sql: "INSERT INTO product_analytics_rate_limits(ip_hash,window_started_at,attempts) VALUES(?,?,1) ON CONFLICT(ip_hash) DO UPDATE SET window_started_at=excluded.window_started_at,attempts=1", args: [ipHash,now] });
     }
 
-    const referrer = clean(data.referrer, 500);
-    let referrerHost: string | null = null;
-    if (referrer) { try { referrerHost = new URL(referrer).hostname.slice(0,160); } catch { referrerHost = null; } }
-    await db.execute({
-      sql: isDesktopEvent
-        ? "INSERT INTO product_telemetry_events(id,product_id,event_type,session_id,source,medium,campaign,landing_path,referrer_host) VALUES(?,?,?,?,?,?,?,?,?)"
-        : "INSERT INTO product_analytics_events(id,product_id,event_type,session_id,source,medium,campaign,landing_path,referrer_host) VALUES(?,?,?,?,?,?,?,?,?)",
-      args: [newAnalyticsEventId(),String(product.rows[0].id),eventType,clean(data.session_id,80),clean(data.source,100),clean(data.medium,100),clean(data.campaign,120),clean(data.landing_path,300),referrerHost]
-    });
+    if (isInstallTelemetry) {
+      const installationId = clean(data.installation_id, 128);
+      if (!installationId || !/^[a-f0-9-]{32,128}$/i.test(installationId)) {
+        return json(request, { error: "Identificador de instalación inválido." }, 400);
+      }
+      const installationHash = createHash("sha256")
+        .update(process.env.SESSION_SECRET || "")
+        .update(":CERTIFICACIONESVE_TELEMETRY_V1:")
+        .update(installationId)
+        .digest("hex");
+      const country = clean(request.headers.get("x-vercel-ip-country") || request.headers.get("cf-ipcountry"), 8) || "";
+      const region = clean(request.headers.get("x-vercel-ip-country-region") || request.headers.get("x-region"), 80) || "";
+      const city = clean(request.headers.get("x-vercel-ip-city"), 80) || "";
+      await db.execute({
+        sql: "INSERT INTO product_install_telemetry_events(id,product_id,event_type,installation_hash,app_version,platform,country,region,city) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(product_id,event_type,installation_hash) DO NOTHING",
+        args: [newAnalyticsEventId(),String(product.rows[0].id),eventType,installationHash,clean(data.app_version,30) || "",clean(data.platform,40) || "",country,region,city]
+      });
+    } else {
+      const referrer = clean(data.referrer, 500);
+      let referrerHost: string | null = null;
+      if (referrer) { try { referrerHost = new URL(referrer).hostname.slice(0,160); } catch { referrerHost = null; } }
+      await db.execute({
+        sql: isDesktopEvent
+          ? "INSERT INTO product_telemetry_events(id,product_id,event_type,session_id,source,medium,campaign,landing_path,referrer_host) VALUES(?,?,?,?,?,?,?,?,?)"
+          : "INSERT INTO product_analytics_events(id,product_id,event_type,session_id,source,medium,campaign,landing_path,referrer_host) VALUES(?,?,?,?,?,?,?,?,?)",
+        args: [newAnalyticsEventId(),String(product.rows[0].id),eventType,clean(data.session_id,80),clean(data.source,100),clean(data.medium,100),clean(data.campaign,120),clean(data.landing_path,300),referrerHost]
+      });
+    }
     return json(request, { ok: true }, 202);
   } catch {
     return json(request, { error: "No se pudo registrar el evento." }, 503);

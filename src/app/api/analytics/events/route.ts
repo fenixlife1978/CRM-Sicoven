@@ -60,15 +60,12 @@ export async function POST(request: NextRequest) {
     const isInstallTelemetry = !!eventType && installTelemetryTypes.has(eventType);
     if (!productCode || !eventType || (!eventTypes.has(eventType) && !isDesktopEvent && !isInstallTelemetry)) return json(request, { error: "Producto o evento inválido." }, 400);
     // Eventos sin Origin se admiten solo para telemetría desktop autorizada por producto.
-    if (!origin && !((productCode === "SIFER360_LICORERIA" && isDesktopEvent) ||
+    if (!origin && !((["SIFER360_LICORERIA","PLANILLA_ART177","NOTARIAVE_DESKTOP","SICOVEN_DESKTOP"].includes(productCode) && (isDesktopEvent || isInstallTelemetry)) ||
       (productCode === "CERTIFICACIONESVE_DESKTOP" && isInstallTelemetry))) {
       return json(request, { error: "Evento de escritorio no autorizado." }, 403);
     }
-    if (isDesktopEvent && productCode !== "SIFER360_LICORERIA") {
-      return json(request, { error: "El evento técnico no corresponde a este producto." }, 403);
-    }
-    if (isInstallTelemetry && productCode !== "CERTIFICACIONESVE_DESKTOP") {
-      return json(request, { error: "El evento de instalación no corresponde a este producto." }, 403);
+    if ((isDesktopEvent || isInstallTelemetry) && !["SIFER360_LICORERIA","PLANILLA_ART177","NOTARIAVE_DESKTOP","SICOVEN_DESKTOP","CERTIFICACIONESVE_DESKTOP"].includes(productCode)) {
+      return json(request, { error: "La telemetría no corresponde a este producto." }, 403);
     }
     const db = getDb();
     const product = await db.execute({ sql: "SELECT id FROM products WHERE product_code=? AND status='active' LIMIT 1", args: [productCode] });
@@ -97,7 +94,7 @@ export async function POST(request: NextRequest) {
       if (!telemetrySecret || telemetrySecret.length < 32) return json(request, { error: "Telemetría no configurada." }, 503);
       const installationHash = createHash("sha256")
         .update(telemetrySecret)
-        .update(":CERTIFICACIONESVE_TELEMETRY_V1:")
+        .update(":PRODUCT_INSTALL_TELEMETRY_V1:")
         .update(installationId)
         .digest("hex");
       const country = clean(request.headers.get("x-vercel-ip-country") || request.headers.get("cf-ipcountry"), 8) || "";

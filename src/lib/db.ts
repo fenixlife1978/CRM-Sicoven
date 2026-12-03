@@ -157,17 +157,33 @@ export async function ensureSchema() {
   const notariaProduct = await db.execute({
     sql: "SELECT id FROM products WHERE product_code='NOTARIAVE_DESKTOP' OR LOWER(TRIM(name)) IN ('notariave','notaría ve','notaria ve') ORDER BY CASE WHEN product_code='NOTARIAVE_DESKTOP' THEN 0 ELSE 1 END, created_at, id LIMIT 1"
   });
+  let notariaProductId = notariaProduct.rows.length ? String(notariaProduct.rows[0].id) : "prod-notariave";
   if (notariaProduct.rows.length) {
     await db.execute({
-      sql: "UPDATE products SET name='Notaría VE',product_code='NOTARIAVE_DESKTOP',edition='Aplicación de escritorio para notarías',version='1.0.4',description=COALESCE(NULLIF(description,''),'Sistema local de gestión notarial para Windows.'),download_url='https://github.com/fenixlife1978/NotariaVE/releases/download/v1.0.4/Notaria.VE.Setup.1.0.4.exe',download_label='Descarga gratuita · Instalador Windows · v1.0.4',status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?",
-      args: [String(notariaProduct.rows[0].id)]
+      sql: "UPDATE products SET name='Notaría VE',product_code='NOTARIAVE_DESKTOP',edition='Aplicación de escritorio para notarías',description=COALESCE(NULLIF(description,''),'Sistema local de gestión notarial para Windows.'),status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?",
+      args: [notariaProductId]
     });
   } else {
     await db.execute({
-      sql: "INSERT OR IGNORE INTO products (id,name,product_code,edition,version,description,download_url,download_label,status) VALUES (?,?,?,?,?,?,?,?, 'active')",
-      args: ["prod-notariave","Notaría VE","NOTARIAVE_DESKTOP","Aplicación de escritorio para notarías","1.0.4","Sistema local de gestión notarial para Windows.","https://github.com/fenixlife1978/NotariaVE/releases/download/v1.0.4/Notaria.VE.Setup.1.0.4.exe","Descarga gratuita · Instalador Windows · v1.0.4"]
+      sql: "INSERT OR IGNORE INTO products (id,name,product_code,edition,version,description,status) VALUES (?,?,?,?,?,?, 'active')",
+      args: [notariaProductId,"Notaría VE","NOTARIAVE_DESKTOP","Aplicación de escritorio para notarías","1.0.4","Sistema local de gestión notarial para Windows."]
     });
   }
+  // Actualizar versión y asset desde el Release estable del repositorio oficial.
+  try {
+    const response = await fetch("https://api.github.com/repos/fenixlife1978/NotariaVE/releases/latest", {
+      headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "CRM-SICOVEN" },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (response.ok) {
+      const release = await response.json() as { tag_name?: string; draft?: boolean; prerelease?: boolean; assets?: Array<{ name?: string; browser_download_url?: string }> };
+      const version = String(release.tag_name || "").replace(/^v/i, "");
+      const asset = (release.assets || []).find((a) => /Notaria.*Setup.*[0-9.]+.*\.exe$/i.test(String(a.name || "")) && /^https:\/\/github\.com\//i.test(String(a.browser_download_url || "")));
+      if (!release.draft && !release.prerelease && /^\d+\.\d+\.\d+$/.test(version) && asset?.browser_download_url) {
+        await db.execute({ sql: "UPDATE products SET version=?,download_url=?,download_label=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", args: [version, asset.browser_download_url, `Notaría VE v${version} · Windows · Instalador`, notariaProductId] });
+      }
+    }
+  } catch { /* Conservar la última ficha válida si GitHub no responde. */ }
 
   // One-time release migration: update the existing SICOVEN desktop catalog record from 1.0.37 to 1.1.0.
   // Guarded by product_code and previous version so it never overwrites later releases or creates duplicates.

@@ -149,6 +149,71 @@ async function runBootstrap() {
   // La telemetría solo necesita el registro de producto. No crea ni modifica
   // planes comerciales, precios, licencias o etiquetas de descarga.
 
+
+  // SIFER360 Licorería: ficha central sincronizada con el Release oficial.
+  const siferCode = "SIFER360_LICORERIA";
+  const siferLookup = await db.execute({
+    sql: "SELECT id FROM products WHERE product_code=? OR LOWER(TRIM(name)) LIKE 'sifer360%licorer%' ORDER BY CASE WHEN product_code=? THEN 0 ELSE 1 END,created_at,id LIMIT 1",
+    args: [siferCode, siferCode]
+  });
+  let siferProductId = siferLookup.rows[0]?.id ? String(siferLookup.rows[0].id) : "prod-sifer360-licoreria";
+  if (!siferLookup.rows[0]) {
+    await db.execute({
+      sql: "INSERT OR IGNORE INTO products (id,name,product_code,edition,version,description,status) VALUES (?,?,?,?,?,?, 'active')",
+      args: [siferProductId, "SIFER360 Licorería", siferCode, "Aplicación de escritorio Windows", "1.1.14", "Sistema de punto de venta, inventario y gestión de licorería."]
+    });
+    const verify = await db.execute({ sql: "SELECT id FROM products WHERE product_code=? LIMIT 1", args: [siferCode] });
+    siferProductId = verify.rows[0]?.id ? String(verify.rows[0].id) : siferProductId;
+  } else {
+    await db.execute({ sql: "UPDATE products SET name=?,product_code=?,status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?", args: ["SIFER360 Licorería", siferCode, siferProductId] });
+  }
+  try {
+    const response = await fetch("https://api.github.com/repos/fenixlife1978/Sifer360-licoreria/releases/latest", {
+      headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "CRM-SICOVEN" },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (response.ok) {
+      const release = await response.json() as { tag_name?: string; draft?: boolean; prerelease?: boolean; assets?: Array<{ name?: string; browser_download_url?: string }> };
+      const version = String(release.tag_name || "").replace(/^v/i, "");
+      const asset = (release.assets || []).find(a => /SIFER360-[0-9.]+-Instalador\.exe$/i.test(String(a.name || "")) && /^https:\/\/github\.com\//i.test(String(a.browser_download_url || "")));
+      if (!release.draft && !release.prerelease && /^\d+\.\d+\.\d+$/.test(version) && asset?.browser_download_url) {
+        await db.execute({ sql: "UPDATE products SET version=?,download_url=?,download_label=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", args: [version, asset.browser_download_url, `Windows · v${version} · Instalador`, siferProductId] });
+      }
+    }
+  } catch { /* Reintentar sincronización en el próximo arranque. */ }
+
+  // Notaría VE: sincroniza versión y URL del instalador oficial de GitHub.
+  const notariaCode = "NOTARIA_VE_DESKTOP";
+  const notariaLookup = await db.execute({
+    sql: "SELECT id FROM products WHERE product_code=? OR LOWER(TRIM(name))='notaría ve' OR LOWER(TRIM(name))='notaria ve' ORDER BY CASE WHEN product_code=? THEN 0 ELSE 1 END,created_at,id LIMIT 1",
+    args: [notariaCode, notariaCode]
+  });
+  let notariaProductId = notariaLookup.rows[0]?.id ? String(notariaLookup.rows[0].id) : "prod-notaria-ve-desktop";
+  if (!notariaLookup.rows[0]) {
+    await db.execute({
+      sql: "INSERT OR IGNORE INTO products (id,name,product_code,edition,version,description,status) VALUES (?,?,?,?,?,?, 'active')",
+      args: [notariaProductId, "Notaría VE", notariaCode, "Aplicación de escritorio Windows", "1.0.11", "Sistema local de gestión y generación de documentos notariales."]
+    });
+    const verify = await db.execute({ sql: "SELECT id FROM products WHERE product_code=? LIMIT 1", args: [notariaCode] });
+    notariaProductId = verify.rows[0]?.id ? String(verify.rows[0].id) : notariaProductId;
+  } else {
+    await db.execute({ sql: "UPDATE products SET name=?,product_code=?,status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?", args: ["Notaría VE", notariaCode, notariaProductId] });
+  }
+  try {
+    const response = await fetch("https://api.github.com/repos/fenixlife1978/NotariaVE/releases/latest", {
+      headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "CRM-SICOVEN" },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (response.ok) {
+      const release = await response.json() as { tag_name?: string; draft?: boolean; prerelease?: boolean; assets?: Array<{ name?: string; browser_download_url?: string }> };
+      const version = String(release.tag_name || "").replace(/^v/i, "");
+      const asset = (release.assets || []).find(a => /Notaria\.VE\.Setup\.[0-9.]+\.exe$/i.test(String(a.name || "")) && /^https:\/\/github\.com\//i.test(String(a.browser_download_url || "")));
+      if (!release.draft && !release.prerelease && /^\d+\.\d+\.\d+$/.test(version) && asset?.browser_download_url) {
+        await db.execute({ sql: "UPDATE products SET version=?,download_url=?,download_label=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", args: [version, asset.browser_download_url, `Windows · v${version} · Instalador`, notariaProductId] });
+      }
+    }
+  } catch { /* Reintentar sincronización en el próximo arranque. */ }
+
   const email = process.env.CRM_ADMIN_EMAIL?.trim().toLowerCase();
   const password = process.env.CRM_ADMIN_PASSWORD;
   if (!email || !password) return;

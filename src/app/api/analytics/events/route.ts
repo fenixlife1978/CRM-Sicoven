@@ -111,8 +111,11 @@ export async function POST(request: NextRequest) {
       await db.execute({
         sql: isDesktopEvent
           ? "INSERT INTO product_telemetry_events(id,product_id,event_type,session_id,source,medium,campaign,landing_path,referrer_host) VALUES(?,?,?,?,?,?,?,?,?)"
-          : "INSERT INTO product_analytics_events(id,product_id,event_type,session_id,source,medium,campaign,landing_path,referrer_host) VALUES(?,?,?,?,?,?,?,?,?)",
-        args: [newAnalyticsEventId(),String(product.rows[0].id),eventType,clean(data.session_id,80),clean(data.source,100),clean(data.medium,100),clean(data.campaign,120),clean(data.landing_path,300),referrerHost]
+          : "INSERT INTO product_analytics_events(id,product_id,event_type,session_id,source,medium,campaign,landing_path,referrer_host,country,region,city) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+        args: [newAnalyticsEventId(),String(product.rows[0].id),eventType,clean(data.session_id,80),clean(data.source,100),clean(data.medium,100),clean(data.campaign,120),clean(data.landing_path,300),referrerHost,
+          clean(request.headers.get("x-vercel-ip-country") || request.headers.get("cf-ipcountry"),8) || "",
+          clean(request.headers.get("x-vercel-ip-country-region") || request.headers.get("x-region"),80) || "",
+          clean(request.headers.get("x-vercel-ip-city"),80) || ""]
       });
     }
     return json(request, { ok: true }, 202);

@@ -71,6 +71,43 @@ async function runBootstrap() {
     args: [planillaProductId, planillaPlanId]
   });
 
+  // SICOVEN: crear/reparar su ficha de catálogo y sincronizar siempre el asset
+  // del Release oficial. Esto evita el 404 del botón amarillo cuando falta
+  // download_url en el registro de Turso o quedó apuntando a una versión vieja.
+  const sicovenCode = "SICOVEN_DESKTOP";
+  const sicovenLookup = await db.execute({
+    sql: "SELECT id FROM products WHERE product_code=? OR LOWER(TRIM(name)) LIKE 'sicoven%' ORDER BY CASE WHEN product_code=? THEN 0 ELSE 1 END,created_at,id LIMIT 1",
+    args: [sicovenCode, sicovenCode]
+  });
+  let sicovenProductId = sicovenLookup.rows[0]?.id ? String(sicovenLookup.rows[0].id) : "prod-sicoven-desktop";
+  if (!sicovenLookup.rows[0]) {
+    await db.execute({
+      sql: "INSERT OR IGNORE INTO products (id,name,product_code,edition,version,description,download_url,download_label,status) VALUES (?,?,?,?,?,?,?,?, 'active')",
+      args: [sicovenProductId, "SICOVEN", sicovenCode, "Aplicación de escritorio Windows", "1.1.12", "Sistema de control de ventas, inventario y operaciones comerciales.", "https://github.com/tauro110710/Sicoven/releases/download/v1.1.12/SICOVEN-Setup-1.1.12-x64.exe", "Windows · v1.1.12 · Instalador"]
+    });
+    const verifySicoven = await db.execute({ sql: "SELECT id FROM products WHERE product_code=? LIMIT 1", args: [sicovenCode] });
+    sicovenProductId = verifySicoven.rows[0]?.id ? String(verifySicoven.rows[0].id) : sicovenProductId;
+  } else {
+    await db.execute({
+      sql: "UPDATE products SET name='SICOVEN',product_code=?,status='active',updated_at=CURRENT_TIMESTAMP WHERE id=?",
+      args: [sicovenCode, sicovenProductId]
+    });
+  }
+  try {
+    const response = await fetch("https://api.github.com/repos/tauro110710/Sicoven/releases/latest", {
+      headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "CRM-SICOVEN" },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (response.ok) {
+      const release = await response.json() as { tag_name?: string; draft?: boolean; prerelease?: boolean; assets?: Array<{ name?: string; browser_download_url?: string }> };
+      const version = String(release.tag_name || "").replace(/^v/i, "");
+      const asset = (release.assets || []).find((a) => /SICOVEN-Setup-[0-9.]+-x64\.exe$/i.test(String(a.name || "")) && /^https:\/\/github\.com\//i.test(String(a.browser_download_url || "")));
+      if (!release.draft && !release.prerelease && /^\d+\.\d+\.\d+$/.test(version) && asset?.browser_download_url) {
+        await db.execute({ sql: "UPDATE products SET version=?,download_url=?,download_label=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", args: [version, asset.browser_download_url, `Windows · v${version} · Instalador`, sicovenProductId] });
+      }
+    }
+  } catch { /* Conservar el asset conocido; reintentar al iniciar otra instancia. */ }
+
   // Registrar CertificacionesVE en el catálogo central aunque aún no existiera.
   // La identidad de producto habilita la recepción de eventos desde su desktop.
   // Se conserva la ficha, versión, URL, imágenes y planes preexistentes.

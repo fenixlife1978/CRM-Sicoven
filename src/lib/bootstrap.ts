@@ -77,33 +77,8 @@ async function runBootstrap() {
       args: [certificacionesProductId]
     });
   }
-  if (certificacionesProductId) {
-    const productId = certificacionesProductId;
-    const planLookup = await db.execute({
-      sql: "SELECT id FROM commercial_plans WHERE product_id=? ORDER BY CASE WHEN id='plan-certificacionesve-vitalicio' THEN 0 ELSE 1 END,created_at,id LIMIT 1",
-      args: [productId]
-    });
-    const planId = planLookup.rows[0]?.id ? String(planLookup.rows[0].id) : "plan-certificacionesve-vitalicio";
-    if (planLookup.rows.length) {
-      await db.execute({
-        sql: "UPDATE commercial_plans SET name='Vitalicio · 1 equipo',description='Licencia vitalicia para un solo equipo. Pago único de USD 50. Sin renovaciones ni pagos recurrentes.',price_amount=50,currency='USD',duration_days=NULL,max_activations=1,active=1,updated_at=CURRENT_TIMESTAMP WHERE id=?",
-        args: [planId]
-      });
-    } else {
-      await db.execute({
-        sql: "INSERT INTO commercial_plans (id,product_id,name,description,price_amount,currency,duration_days,max_activations,active) VALUES (?,?,? ,?,50,'USD',NULL,1,1)",
-        args: [planId,productId,'Vitalicio · 1 equipo','Licencia vitalicia para un solo equipo. Pago único de USD 50. Sin renovaciones ni pagos recurrentes.']
-      });
-    }
-    await db.execute({
-      sql: "UPDATE commercial_plans SET active=0,updated_at=CURRENT_TIMESTAMP WHERE product_id=? AND id<>?",
-      args: [productId,planId]
-    });
-    await db.execute({
-      sql: "UPDATE products SET edition='Vitalicio · 1 equipo',download_label='Instalador Windows · v1.0.0',updated_at=CURRENT_TIMESTAMP WHERE id=?",
-      args: [productId]
-    });
-  }
+  // La telemetría solo necesita el registro de producto. No crea ni modifica
+  // planes comerciales, precios, licencias o etiquetas de descarga.
 
   const email = process.env.CRM_ADMIN_EMAIL?.trim().toLowerCase();
   const password = process.env.CRM_ADMIN_PASSWORD;

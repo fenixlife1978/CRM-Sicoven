@@ -10,6 +10,17 @@ function clean(value: string | null, max: number) {
   return (value || "").trim().replace(/[\u0000-\u001f\u007f]/g, "").slice(0, max);
 }
 
+// Planilla Art.177 uses a pinned, verified official release to prevent stale CRM URLs.
+const PLANILLA_ART177_INSTALLER = "https://github.com/tauro110710/Planilla/releases/download/V1.0.13/Planilla-Art177-Setup-v1.0.13.exe";
+
+function currentOfficialInstaller(productCode: string, catalogUrl: URL | null, fallback: URL | null): URL | null {
+  const normalized = productCode.toUpperCase();
+  if (normalized.includes("PLANILLA") || normalized.includes("ART177") || normalized.includes("ART.177")) {
+    return new URL(PLANILLA_ART177_INSTALLER);
+  }
+  return catalogUrl || fallback;
+}
+
 function officialInstaller(value: string | null): URL | null {
   const raw = clean(value, 2000);
   if (!raw) return null;
@@ -50,7 +61,7 @@ export async function GET(request: NextRequest) {
     const row = result.rows[0];
     if (row?.id) productId = String(row.id);
     const catalogUrl = officialInstaller(row?.download_url ? String(row.download_url) : null);
-    if (catalogUrl) downloadUrl = catalogUrl;
+    downloadUrl = currentOfficialInstaller(productCode, catalogUrl, fallback);
   } catch {
     // Database/bootstrap outage must not make the public catalog installer unusable.
   }

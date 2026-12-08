@@ -11,6 +11,17 @@ export async function bootstrapDatabase() {
 async function runBootstrap() {
   await ensureSchema();
   const db = getDb();
+  // Trial registry must exist before the admin panel lists installations,
+  // even when no client has started a trial yet.
+  await db.execute(`CREATE TABLE IF NOT EXISTS product_trials (
+    id TEXT PRIMARY KEY,
+    product_code TEXT NOT NULL,
+    installation_hash TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'active' CHECK(status IN ('active','expired')),
+    UNIQUE(product_code, installation_hash)
+  )`);
 
   // Canonical Planilla Art.177 product identity and lifetime single-device offer.
   // Idempotent: locate existing product by code, stable id, or normalized name.

@@ -11,7 +11,7 @@ function clean(value: string | null, max: number) {
 }
 
 // Planilla Art.177 uses a pinned, verified official release to prevent stale CRM URLs.
-const PLANILLA_ART177_INSTALLER = "https://github.com/tauro110710/Planilla/releases/download/V1.0.15/Planilla-Art177-Setup-v1.0.15.exe";
+const PLANILLA_ART177_INSTALLER = "https://github.com/tauro110710/Planilla/releases/download/V1.0.16/Planilla-Art177-Setup-v1.0.16.exe";
 
 function currentOfficialInstaller(productCode: string, catalogUrl: URL | null, fallback: URL | null): URL | null {
   const normalized = productCode.toUpperCase();

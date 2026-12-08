@@ -10,13 +10,30 @@ function clean(value: string | null, max: number) {
   return (value || "").trim().replace(/[\u0000-\u001f\u007f]/g, "").slice(0, max);
 }
 
-// Planilla Art.177 uses a pinned, verified official release to prevent stale CRM URLs.
-const PLANILLA_ART177_INSTALLER = "https://github.com/tauro110710/Planilla/releases/download/V1.0.16/Planilla-Art177-Setup-v1.0.16.exe";
+// Stable fallback for Planilla Art.177 if GitHub's latest-release API is temporarily unavailable.
+const PLANILLA_ART177_INSTALLER_FALLBACK = "https://github.com/tauro110710/Planilla/releases/download/v1.0.17/Planilla-Art177-Setup-v1.0.17.exe";
 
-function currentOfficialInstaller(productCode: string, catalogUrl: URL | null, fallback: URL | null): URL | null {
+async function currentOfficialInstaller(productCode: string, catalogUrl: URL | null, fallback: URL | null): Promise<URL | null> {
   const normalized = productCode.toUpperCase();
   if (normalized.includes("PLANILLA") || normalized.includes("ART177") || normalized.includes("ART.177")) {
-    return new URL(PLANILLA_ART177_INSTALLER);
+    // Resolve the newest stable installer live so the CRM download button cannot
+    // remain pinned to an old version after a new GitHub Release is published.
+    try {
+      const response = await fetch("https://api.github.com/repos/tauro110710/Planilla/releases/latest", {
+        headers: { Accept: "application/vnd.github+json", "User-Agent": "CRM-SICOVEN-Download" },
+        cache: "no-store",
+        signal: AbortSignal.timeout(5000)
+      });
+      if (response.ok) {
+        const release = await response.json() as { assets?: Array<{ name?: string; browser_download_url?: string }> };
+        const installer = (release.assets || []).find(asset => /^Planilla-Art177-Setup-v?\d+\.\d+\.\d+\.exe$/i.test(String(asset.name || "")));
+        const latest = officialInstaller(installer?.browser_download_url || null);
+        if (latest) return latest;
+      }
+    } catch {
+      // Continue with the verified current fallback if the release API is unavailable.
+    }
+    return new URL(PLANILLA_ART177_INSTALLER_FALLBACK);
   }
   return catalogUrl || fallback;
 }
@@ -61,7 +78,7 @@ export async function GET(request: NextRequest) {
     const row = result.rows[0];
     if (row?.id) productId = String(row.id);
     const catalogUrl = officialInstaller(row?.download_url ? String(row.download_url) : null);
-    downloadUrl = currentOfficialInstaller(productCode, catalogUrl, fallback);
+    downloadUrl = await currentOfficialInstaller(productCode, catalogUrl, fallback);
   } catch {
     // Database/bootstrap outage must not make the public catalog installer unusable.
   }

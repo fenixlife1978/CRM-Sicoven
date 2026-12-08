@@ -97,11 +97,29 @@ export async function POST(request: NextRequest) {
       durationDays: null, supportTerms: "", updateTerms: "",
       extraActivationTerms: "", terms: "", offlineDays
     };
+    const trialDaysInput = typeof data.trialDays === "string" ? data.trialDays.trim() : data.trialDays == null ? "" : String(data.trialDays).trim();
+    const trialDays = trialDaysInput ? Number(trialDaysInput) : 0;
+    if (trialDaysInput && (!Number.isInteger(trialDays) || trialDays < 1 || trialDays > 365)) {
+      return NextResponse.json({ error: "La prueba temporal debe durar entre 1 y 365 días." }, { status: 400 });
+    }
+    if (trialDays > 0 && licenseTypeId) {
+      return NextResponse.json({ error: "Selecciona un plan o una prueba temporal, no ambos." }, { status: 400 });
+    }
     const startsInput = typeof data.startsAt === "string" && data.startsAt ? data.startsAt : null;
     const expiresInput = typeof data.expiresAt === "string" && data.expiresAt ? data.expiresAt : null;
     let expiresAt = expiresInput && /^\d{4}-\d{2}-\d{2}$/.test(expiresInput) ? `${expiresInput}T23:59:59.999Z` : expiresInput;
     let startsAt = startsInput && /^\d{4}-\d{2}-\d{2}$/.test(startsInput) ? `${startsInput}T00:00:00.000Z` : startsInput;
     const db = getDb();
+    if (trialDays > 0) {
+      startsAt = startsAt || new Date().toISOString();
+      const expiry = new Date(Date.parse(startsAt) + (trialDays - 1) * 86400000);
+      expiry.setUTCHours(23, 59, 59, 999);
+      expiresAt = expiry.toISOString();
+      licenseTypeName = `Prueba temporal · ${trialDays} días`;
+      billingAmount = 0;
+      billingCycle = "once";
+      licenseTerms = { durationDays: trialDays, supportTerms: "Prueba temporal concedida por el administrador.", updateTerms: "", extraActivationTerms: "", terms: "Licencia temporal de evaluación. Se desactiva al vencimiento.", offlineDays };
+    }
     if (licenseTypeId) {
       const planResult = await db.execute({ sql: "SELECT * FROM license_types WHERE id=? AND active=1 LIMIT 1", args: [licenseTypeId] });
       const plan = planResult.rows[0];

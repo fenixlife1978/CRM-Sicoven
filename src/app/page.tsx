@@ -64,7 +64,7 @@ export default async function PublicCatalogPage() {
           : isPlanilla
             ? "https://api.github.com/repos/tauro110710/Planilla/releases/latest"
             : isSicoven
-              ? "https://api.github.com/repos/tauro110710/Sicoven/releases/latest"
+              ? "https://api.github.com/repos/fenixlife1978/sicoven-descargas/releases/latest"
               : `https://api.github.com/repos/fenixlife1978/${ownerRepo}/releases/latest`;
         const response = await fetch(releaseUrl, {
           headers: { Accept: "application/vnd.github+json", "User-Agent": "CRM-SICOVEN-Catalog" },

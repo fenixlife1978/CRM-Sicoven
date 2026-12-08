@@ -9,6 +9,20 @@ export const dynamic = "force-dynamic";
 const NO_STORE = { "Cache-Control": "no-store" };
 
 /** Extensión de cortesía de prueba: solo un administrador autenticado puede conceder días. */
+/** Lista pruebas para que el administrador pueda gestionar extensiones desde el CRM. */
+export async function GET() {
+  const session = await getSession();
+  if (!session) return NextResponse.json({ error: "No autenticado." }, { status: 401, headers: NO_STORE });
+  if (session.role !== "admin") return NextResponse.json({ error: "Solo el administrador puede consultar pruebas." }, { status: 403, headers: NO_STORE });
+  try {
+    await bootstrapDatabase();
+    const result = await getDb().execute("SELECT id,product_code,installation_hash,started_at,expires_at,status FROM product_trials ORDER BY expires_at DESC");
+    return NextResponse.json({ trials: result.rows }, { headers: NO_STORE });
+  } catch {
+    return NextResponse.json({ error: "No se pudieron consultar las pruebas." }, { status: 503, headers: NO_STORE });
+  }
+}
+
 export async function POST(request: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "No autenticado." }, { status: 401, headers: NO_STORE });

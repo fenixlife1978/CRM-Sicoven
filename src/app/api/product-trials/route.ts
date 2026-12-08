@@ -18,7 +18,7 @@ function issueTrialToken(payload: Record<string, unknown>) {
   return bytes.toString("base64url") + "." + signature.toString("base64url");
 }
 
-/** Inicia una única prueba de 48 horas por instalación; el reloj oficial es el servidor. */
+/** Inicia una prueba de 48 horas o recupera un período extendido autorizado por CRM. */
 export async function POST(request: NextRequest) {
   try {
     await bootstrapDatabase();
@@ -29,6 +29,7 @@ export async function POST(request: NextRequest) {
     const data = body as Record<string, unknown>;
     const productCode = typeof data.productCode === "string" ? data.productCode.trim().toUpperCase() : "";
     const installationId = typeof data.installationId === "string" ? data.installationId.trim() : "";
+    const refresh = data.refresh === true;
     if (productCode !== "CERTIFICACIONESVE_DESKTOP" || !/^[A-Za-z0-9_-]{20,160}$/.test(installationId)) {
       return NextResponse.json({ error: "Identificador de producto o instalación inválido." }, { status: 400, headers: NO_STORE });
     }
@@ -53,7 +54,20 @@ export async function POST(request: NextRequest) {
     });
     if (existing.rows.length) {
       const row = existing.rows[0];
-      if (String(row.status) !== "active" || Date.parse(String(row.expires_at)) <= Date.now()) {
+      const expiry = Date.parse(String(row.expires_at));
+      // Refresh is read-only: only a previously registered trial with a future
+      // expiration can be reissued. The client cannot supply or alter expiry.
+      if (refresh) {
+        if (String(row.status) !== "active" || !Number.isFinite(expiry) || expiry <= Date.now()) {
+          return NextResponse.json({ error: "No existe una extensión de prueba vigente autorizada por el administrador." }, { status: 409, headers: NO_STORE });
+        }
+        const token = issueTrialToken({
+          v: 1, type: "trial", trialId: String(row.id), productCode,
+          installationHash, startedAt: String(row.started_at), expiresAt: String(row.expires_at)
+        });
+        return NextResponse.json({ ok: true, token, startedAt: row.started_at, expiresAt: row.expires_at, refreshed: true }, { headers: NO_STORE });
+      }
+      if (String(row.status) !== "active" || expiry <= Date.now()) {
         await db.execute({ sql: "UPDATE product_trials SET status='expired' WHERE id=?", args: [String(row.id)] });
         return NextResponse.json({ error: "La prueba gratuita de este equipo ya fue utilizada o venció. Activa tu licencia vitalicia para continuar." }, { status: 409, headers: NO_STORE });
       }
@@ -63,6 +77,10 @@ export async function POST(request: NextRequest) {
       });
       return NextResponse.json({ ok: true, token, startedAt: row.started_at, expiresAt: row.expires_at, remainingTrial: true }, { headers: NO_STORE });
     }
+
+    // Never create a new trial from a refresh request: extensions require an
+    // existing installation record and an explicit CRM-admin extension.
+    if (refresh) return NextResponse.json({ error: "No existe un registro de prueba para esta instalación." }, { status: 404, headers: NO_STORE });
 
     const product = await db.execute({
       sql: "SELECT id FROM products WHERE product_code=? AND status='active' LIMIT 1",

@@ -52,6 +52,7 @@ export default async function HomePage() {
         {cards.map(card => <Link className="nav-item" href={card.href} key={card.href}>▣ <span>{card.title}</span></Link>)}
         {session.role === "admin" && <Link className="nav-item" href="/comercializacion">💳 <span>Comercialización</span></Link>}
         {session.role === "admin" && <Link className="nav-item" href="/analitica">▤ <span>Analítica de productos</span></Link>}
+        {session.role === "admin" && <Link className="nav-item" href="/pruebas">◷ <span>Extensiones de prueba</span></Link>}
         {session.role === "admin" && <Link className="nav-item" href="/administradores">⚙ <span>Administradores</span></Link>}
         <div className="sidebar-footer"><span className={databaseReady ? "status-dot good" : "status-dot"} />{databaseReady ? "Turso conectado" : "Base de datos no disponible"}</div>
       </aside>

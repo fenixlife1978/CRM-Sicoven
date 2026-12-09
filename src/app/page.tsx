@@ -87,22 +87,10 @@ export default async function PublicCatalogPage() {
             product.version = String(release.tag_name || "").replace(/^v/i, "") || product.version;
             product.download_url = installer.browser_download_url;
             product.download_label = "Instalador Windows · v" + product.version;
-            if (isCertificaciones) {
-              const certificationDescription =
-                "CertificacionesVE es una aplicación profesional de escritorio para contadores independientes. Gestiona clientes y expedientes de certificación, cálculos, honorarios, emisión, impresión y verificación pública de documentos, con datos locales en SQLite. Incluye una prueba gratuita única de 48 horas por equipo y licencia vitalicia de USD 50 para un equipo, con pago único y sin renovaciones. La activación inicial requiere Internet; después, la licencia funciona permanentemente sin conexión. Los expedientes permanecen en el equipo y no se transmiten al CRM.";
-              product.edition = "Vitalicio · 1 equipo";
-              product.description = certificationDescription;
-              product.public_review = certificationDescription;
-              await getDb().execute({
-                sql: "UPDATE products SET version=?,download_url=?,download_label=?,edition=?,description=?,public_review=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
-                args: [product.version, product.download_url, product.download_label, product.edition, product.description, product.public_review, product.id]
-              });
-            } else {
-              await getDb().execute({
-                sql: "UPDATE products SET version=?,download_url=?,download_label=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
-                args: [product.version, product.download_url, product.download_label, product.id]
-              });
-            }
+            await getDb().execute({
+              sql: "UPDATE products SET version=?,download_url=?,download_label=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+              args: [product.version, product.download_url, product.download_label, product.id]
+            });
           }
         }
       } catch {

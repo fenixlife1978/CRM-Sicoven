@@ -1,5 +1,5 @@
-import TrialExtensions from "@/components/TrialExtensions";
+import { redirect } from "next/navigation";
 
 export default function PruebasPage() {
-  return <TrialExtensions />;
+  redirect("/licencias");
 }

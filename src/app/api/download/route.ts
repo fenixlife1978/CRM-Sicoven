@@ -11,7 +11,7 @@ function clean(value: string | null, max: number) {
 }
 
 // Stable fallback for Planilla Art.177 if GitHub's latest-release API is temporarily unavailable.
-const PLANILLA_ART177_INSTALLER_FALLBACK = "https://github.com/tauro110710/Planilla/releases/download/v1.0.17/Planilla-Art177-Setup-v1.0.17.exe";
+const PLANILLA_ART177_INSTALLER_FALLBACK = "https://github.com/tauro110710/Planilla/releases/download/v1.0.18/Planilla-Art177-Setup-v1.0.18.exe";
 
 async function currentOfficialInstaller(productCode: string, catalogUrl: URL | null, fallback: URL | null): Promise<URL | null> {
   const normalized = productCode.toUpperCase();
